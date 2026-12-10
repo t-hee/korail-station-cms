@@ -79,6 +79,23 @@ export function controlStatus(value: unknown, revision: string, now: string, max
   return { status: 'unavailable' as const };
 }
 
+/**
+ * DJN 현장 시험 통행 상태(2026-12-10 운영 결정). 입력한 validUntil로 30분마다 강제 만료하지 않고,
+ * 실제 관찰 시각부터 STATION_CONTROL_MAX_MINUTES 동안 시험 종료 시각 전까지 유효합니다.
+ * 철회, 다른 revision, 형식 오류, 미래 관찰 시각은 그대로 unavailable(fail-closed)이며 차단 구간 목록은 그대로 반영합니다.
+ */
+export function pilotControlStatus(value: unknown, revision: string, now: string, maxMinutes: number, deadline: string) {
+  if (record(value) && value.revoked !== true && value.revision === revision && opaqueReference(value.evidenceRef) &&
+    utc(value.observedAt) && utc(value.validUntil) && value.observedAt <= now && now < deadline &&
+    Date.parse(now) - Date.parse(value.observedAt) < maxMinutes * 60_000 &&
+    Number.isSafeInteger(value.edgeCount) && Number(value.edgeCount) > 0 &&
+    Array.isArray(value.closedEdgeIds) && value.closedEdgeIds.every(id => typeof id === 'string') &&
+    value.closedEdgeIds.length <= Number(value.edgeCount) && new Set(value.closedEdgeIds).size === value.closedEdgeIds.length) {
+    return { status: 'fresh' as const, closedEdgeIds: value.closedEdgeIds as string[] };
+  }
+  return { status: 'unavailable' as const };
+}
+
 export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

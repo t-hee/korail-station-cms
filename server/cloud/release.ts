@@ -4,7 +4,7 @@ import { inspectDraftArchive } from '../../vendor/mobile-station/server/cloud/in
 import { immutable, movePointer, readBytes, readJson, type StationBucket } from '../../vendor/mobile-station/server/cloud/storage.ts';
 import { CLOUD_PROTOCOL, CLOUD_ENGINE, CLOUD_MAX_BYTES, boundedBody, cloudRevision, jsonBytes, parsePointer, sha256, type CloudManifest, type CloudPointer } from '../../vendor/mobile-station/src/cloud/protocol.ts';
 import { DJN_PILOT_ENGINE, findDjnPilotRoute, pilotDeadline, validateDjnPilotPublished, validatePublishedDataset } from '../../vendor/mobile-station/packages/station-core/src/index.ts';
-import { controlAttestation, controlStatus, mediaAttestation, mediaCovers, opaqueReference, publicReferencesOnly, record, validMediaWindow } from './proofs.ts';
+import { controlAttestation, controlStatus, mediaAttestation, mediaCovers, opaqueReference, pilotControlStatus, publicReferencesOnly, record, validMediaWindow } from './proofs.ts';
 import { releaseConfig, type ReleaseEnv } from './config.ts';
 import { pilotPublicationData } from './pilotPublication.ts';
 
@@ -185,7 +185,10 @@ export function createReleaseHandler(deps: Dependencies = {}) {
         const saved = (await readJson(bucket, operation('media', revision)))?.value;
         return validMediaWindow(saved, revision, checkedAt) && (!required || mediaCovers(saved, required));
       };
-      const currentControl = async (revision: string, checkedAt = now) => controlStatus((await readJson(bucket, operation('control', revision)))?.value, revision, checkedAt, maximum);
+      // 시험 공개는 관찰 시각 기준 최대 유효 시간과 시험 종료 시각으로만 만료합니다(pilotControlStatus). 일반 게시 정책은 그대로입니다.
+      const controlOf = (value: unknown, revision: string, checkedAt: string) => pilot && deadline
+        ? pilotControlStatus(value, revision, checkedAt, maximum, deadline) : controlStatus(value, revision, checkedAt, maximum);
+      const currentControl = async (revision: string, checkedAt = now) => controlOf((await readJson(bucket, operation('control', revision)))?.value, revision, checkedAt);
       let identity: AdminIdentity | null = null;
       if (admin) {
         identity = await (deps.authenticate ?? authenticate)(request, env, station);
@@ -261,10 +264,12 @@ export function createReleaseHandler(deps: Dependencies = {}) {
         const body = await bodyJson(request, kind === 'media' ? 8192 : 1024 * 1024);
         const previous = saved?.value;
         if (pilot && kind === 'control' && body.revoke !== true && record(previous) && previous.revoked !== true) {
-          const fresh = controlStatus(previous, revision, now, maximum).status === 'fresh';
-          const oldUntil = previous.validUntil;
-          const extendsWindow = typeof oldUntil !== 'string' || typeof body.validUntil !== 'string' || body.validUntil > oldUntil;
-          requireThat((fresh && !extendsWindow) || body.reconfirmedAll === true, 422, 'control-reconfirmation-required');
+          // 차단 추가·유지는 재확인 없이 바로 반영합니다. 차단 해제(closed→open)와 만료된 기록의 대체만 전 구간 현장 재확인을 요구합니다.
+          const before = controlOf(previous, revision, now);
+          const closedBefore = new Set(before.status === 'fresh' ? before.closedEdgeIds : []);
+          const reopens = before.status !== 'fresh' || !Array.isArray(body.edges) ||
+            body.edges.some(row => record(row) && row.status === 'open' && typeof row.id === 'string' && closedBefore.has(row.id));
+          requireThat(!reopens || body.reconfirmedAll === true, 422, 'control-reconfirmation-required');
         }
         const data = pilot ? pilotPublicationData(inspected.draft.data) : inspected.draft.data;
         const attestation = body.revoke === true ?

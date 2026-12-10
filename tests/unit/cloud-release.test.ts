@@ -437,7 +437,9 @@ describe('기간 한정 DJN 시험 공급(합성 자료)', () => {
     expect(result.navigationEntries.find(entry => entry.id === menu.id)!.target).toMatchObject({ destinationIds: ['DJN-D001', 'DJN-D004'] });
   });
 
-  it('기존 미디어가 현재 공개 자산을 같은 해시로 모두 보장해야 하며 통행 기간 연장은 전 구간 재확인을 요구합니다', async () => {
+  // 2026-12-10 운영 결정: 시험 통행 확인은 입력 만료로 강제 만료하지 않으므로 입력 만료 연장·차단 추가는 바로 반영하고,
+  // 차단 해제(closed→open)만 전 구간 재확인을 요구하도록 기대값을 바꿉니다. 미디어 해시 검사는 그대로입니다.
+  it('기존 미디어가 현재 공개 자산을 같은 해시로 모두 보장해야 하며 통행 차단 해제는 전 구간 재확인을 요구합니다', async () => {
     const h = setup(true);
     const { endpoint, revision, candidate } = await prepare(h);
     const mediaKey = `${releaseRoot('DJN')}/pilot/operations/${revision}/media.json`;
@@ -450,11 +452,31 @@ describe('기간 한정 DJN 시험 공급(합성 자료)', () => {
     expect(await h.call(endpoint + 'validate', 'POST', {}).then(r => r.json())).toMatchObject({ mediaReady: true });
     const control = await h.call(endpoint + 'control-review').then(r => r.json()) as { etag: string };
     const review = fieldCheck(candidate.draft);
-    const update = { ...review, validUntil: '2026-12-09T02:01:00.000Z' };
-    const rejected = await h.call(endpoint + 'control-review', 'PUT', update, control.etag);
+    const extended = await h.call(endpoint + 'control-review', 'PUT', { ...review, validUntil: '2026-12-09T02:01:00.000Z' }, control.etag);
+    expect(extended.status).toBe(200);
+    const { etag } = await extended.json() as { etag: string };
+    const reopen = { ...review, edges: review.edges.map(edge => ({ ...edge, status: 'open' })) };
+    const rejected = await h.call(endpoint + 'control-review', 'PUT', reopen, etag);
     expect(rejected.status).toBe(422);
     expect(await rejected.json()).toMatchObject({ errorCode: 'control-reconfirmation-required' });
-    expect((await h.call(endpoint + 'control-review', 'PUT', { ...update, reconfirmedAll: true }, control.etag)).status).toBe(200);
+    expect((await h.call(endpoint + 'control-review', 'PUT', { ...reopen, reconfirmedAll: true }, etag)).status).toBe(200);
+  });
+
+  it('시험 통행 확인은 입력 만료가 아니라 관찰 시각 기준 최대 유효 시간과 시험 종료로만 만료하고 차단 목록은 그대로 공급합니다', async () => {
+    const h = setup(true);
+    h.env.STATION_DJN_PILOT_UNTIL = '2026-12-09T06:00:00.000Z';
+    const { endpoint, revision, candidate } = await prepare(h);
+    const control = await h.call(endpoint + 'control-review').then(r => r.json()) as { etag: string };
+    const closedId = candidate.draft.data.edges.at(-1)!.id;
+    const short = { ...fieldCheck(candidate.draft), validUntil: '2026-12-09T01:20:00.000Z',
+      edges: candidate.draft.data.edges.map(edge => ({ id: edge.id, status: edge.id === closedId ? 'closed' : 'open' })) };
+    expect((await h.call(endpoint + 'control-review', 'PUT', short, control.etag)).status).toBe(200);
+    expect((await h.call(endpoint + 'publish', 'POST', approval(revision, null))).status).toBe(201);
+    const readControl = () => h.call(pilotPublic + `revisions/${revision}/control`).then(r => r.json());
+    h.setNow('2026-12-09T02:00:00.000Z'); // 입력 만료(01:20) 이후, 관찰(00:50) 후 70분
+    expect(await readControl()).toEqual({ status: 'fresh', closedEdgeIds: [closedId] });
+    h.setNow('2026-12-09T02:21:00.000Z'); // 관찰 후 91분 > STATION_CONTROL_MAX_MINUTES(90)
+    expect(await readControl()).toEqual({ status: 'unavailable' });
   });
 
   it('연결 단절과 승인 스위치 누락을 각각 차단하고 기존 포인터를 건드리지 않습니다', async () => {
