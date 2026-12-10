@@ -70,6 +70,7 @@ export function PilotWorkspace({ workspace, renderCloud }: {
         <p>사진 픽셀 {pixels?.toLocaleString()} / 64,000,000 · 확인할 대상 {needsReview.length}건</p>
         {needsReview.length > 0 && <details>
           <summary>현장 확인·사진 승인 일괄 기록</summary>
+          <button type="button" onClick={() => setSelected(needsReview.map(({ key }) => key))}>재확인 대상 모두 선택</button>
           {needsReview.map(({ key, label, row }) => <label className="check" key={key}>
             <input type="checkbox" checked={selected.includes(key)} onChange={() => setSelected(chosen(selected, key))} />
             {label} · {row.revision}{'contentHash' in row && ` · SHA-256 ${row.contentHash}`}

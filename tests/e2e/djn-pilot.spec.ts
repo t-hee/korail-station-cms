@@ -73,6 +73,11 @@ test('CMS 게시 revision을 모바일에서 소비하고 통제·교체·만료
       ...(body ? { body: body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body) } : {}) }), env });
   }
   const candidate = djnPilotFixture();
+  const textStep = candidate.draft.data.edges[0]!.guide;
+  textStep.photo = null;
+  textStep.arrow = null;
+  textStep.instruction = { ko: '검증한 통로로 직진하세요.', en: 'Go straight through the verified passage.' };
+  candidate.zip = zipSync({ 'station.json': jsonBytes(candidate.draft), ...candidate.files });
   const passage = { observedAt: date(-60_000), validUntil: date(10 * 60_000), evidenceRef: 'QA-TEST-control',
     edges: candidate.draft.data.edges.map(edge => ({ id: edge.id, status: 'open' })) };
   async function publish(zip: Uint8Array, previous: string | null) {
@@ -89,6 +94,35 @@ test('CMS 게시 revision을 모바일에서 소비하고 통제·교체·만료
     return revision as string;
   }
   const revision = await publish(candidate.zip, null);
+  // 공개 준비와 무관하게 현재 서버 초안과 기존 통행 확인을 다시 쓸 수 있습니다.
+  await page.route(cmsBrowser + '/api/admin/stations/DJN/**', async route => {
+    const browserRequest = route.request();
+    const pathname = new URL(browserRequest.url()).pathname;
+    if (!pathname.startsWith(admin)) return route.fulfill({ status: 404 });
+    const headers = new Headers(browserRequest.headers());
+    headers.set('Origin', cmsHost);
+    const body = browserRequest.postDataBuffer();
+    const result = await service({ request: new Request(cmsHost + pathname, {
+      method: browserRequest.method(), headers, ...(body ? { body: Uint8Array.from(body) } : {}),
+    }), env });
+    await route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers), body: Buffer.from(await result.arrayBuffer()) });
+  });
+  const originalWrites = writes;
+  async function openSavedPilot() {
+    await page.getByRole('navigation', { name: '관리자 화면' }).getByRole('button', { name: '백업·클라우드' }).click();
+    const console = page.getByRole('region', { name: 'DJN 시험 게시' });
+    await console.getByRole('button', { name: '서버 초안과 공개 revision 확인' }).click();
+    await expect(console.getByRole('status')).toContainText('게시 사전 검사를 통과했습니다');
+    await console.getByText('현장 통행 확인 · 기존 유효 기록 적용', { exact: true }).click();
+    await expect(console.getByLabel('현장 통행 확인 근거 코드')).toHaveValue('QA-TEST-control');
+    await expect(console.locator('select[name="DJN-E001"]')).toHaveValue('open');
+    expect(writes).toBe(originalWrites);
+  }
+  await page.goto(cmsBrowser);
+  await openSavedPilot();
+  await page.reload();
+  await openSavedPilot();
+
   const hits: string[] = [];
   await page.route(cmsBrowser + '/api/**', async intercepted => {
     const path = new URL(intercepted.request().url()).pathname;
@@ -109,6 +143,12 @@ test('CMS 게시 revision을 모바일에서 소비하고 통제·교체·만료
   await expect(guide).not.toContainText(/\d+\s*m\b/);
   await page.getByRole('link', { name: '길 안내 시작하기' }).click();
   await expect(guide).toHaveAttribute('data-screen', 'guide');
+  await expect(guide.getByTestId('nav-guide')).toHaveAttribute('data-view', 'text');
+  await expect(guide).toContainText('검증한 통로로 직진하세요.');
+  await expect(guide.locator('.nav-guide-photo')).toHaveCount(0);
+  await page.goto(url + '&screen=guide&step=2');
+  await expect(guide.getByTestId('nav-guide')).toHaveAttribute('data-view', 'photo');
+  await expect(guide.locator('.nav-guide-photo img').first()).toBeVisible();
   expect(hits.some(path => path.startsWith(visitor) && path.includes('/assets/'))).toBe(true);
   const prior = await command(`revisions/${revision}/control-review`).then(r => r.json());
   expect((await command(`revisions/${revision}/control-review`, 'PUT', { ...passage,

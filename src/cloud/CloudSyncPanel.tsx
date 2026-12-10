@@ -148,8 +148,10 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     <button type="button" onClick={() => void publication()} disabled={!origin || !saved || busy || savedWorkspace !== workspace || !savable}>게시 검토 요청</button>
     <p className="small">운영 게시에는 게시 담당자와 서버 검증·운영 승인이 필요합니다.</p>
   </section>
-  {release && origin && station !== 'TEST' && <ReleaseConsole station={station} origin={origin} pilot={pilot} />}
-  {release && !pilot && djnPilotEnabled && station === 'DJN' &&
-    <PilotWorkspace workspace={workspace} renderCloud={candidate => <CloudSyncPanel workspace={candidate} pilot />} />}
+  {release && origin && !pilot && station !== 'TEST' && <ReleaseConsole station={station} origin={origin} />}
+  {release && origin && !pilot && djnPilotEnabled && station === 'DJN' && <>
+    <ReleaseConsole station={station} origin={origin} pilot />
+    <PilotWorkspace workspace={workspace} renderCloud={candidate => <CloudSyncPanel workspace={candidate} pilot />} />
+  </>}
   </>;
 }

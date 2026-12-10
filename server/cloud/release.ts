@@ -4,8 +4,9 @@ import { inspectDraftArchive } from '../../vendor/mobile-station/server/cloud/in
 import { immutable, movePointer, readBytes, readJson, type StationBucket } from '../../vendor/mobile-station/server/cloud/storage.ts';
 import { CLOUD_PROTOCOL, CLOUD_ENGINE, CLOUD_MAX_BYTES, boundedBody, cloudRevision, jsonBytes, parsePointer, sha256, type CloudManifest, type CloudPointer } from '../../vendor/mobile-station/src/cloud/protocol.ts';
 import { DJN_PILOT_ENGINE, findDjnPilotRoute, pilotDeadline, validateDjnPilotPublished, validatePublishedDataset } from '../../vendor/mobile-station/packages/station-core/src/index.ts';
-import { controlAttestation, controlStatus, mediaAttestation, opaqueReference, publicReferencesOnly, record, validMediaWindow } from './proofs.ts';
+import { controlAttestation, controlStatus, mediaAttestation, mediaCovers, opaqueReference, publicReferencesOnly, record, validMediaWindow } from './proofs.ts';
 import { releaseConfig, type ReleaseEnv } from './config.ts';
+import { pilotPublicationData } from './pilotPublication.ts';
 
 type Inspection = Awaited<ReturnType<typeof inspectDraftArchive>>;
 type Stored = Awaited<ReturnType<typeof readJson>>;
@@ -94,16 +95,19 @@ async function storeDraft(bucket: StationBucket, base: string, station: string, 
 }
 
 async function publicationDocument(inspected: Inspection, revision: string, now: string, pilot: boolean) {
+  const data = pilot ? pilotPublicationData(inspected.draft.data) : inspected.draft.data;
   return { kind: 'published', schemaVersion: '1.1', publicationVersion: revision, publishedAt: now,
-    contentHash: await sha256(jsonBytes(inspected.draft.data)), engineVersion: pilot ? DJN_PILOT_ENGINE : CLOUD_ENGINE, data: inspected.draft.data };
+    contentHash: await sha256(jsonBytes(data)), engineVersion: pilot ? DJN_PILOT_ENGINE : CLOUD_ENGINE, data };
 }
 
 async function buildPublication(bucket: StationBucket, prefix: string, station: string, revision: string, inspected: Inspection, now: string, pilot: boolean) {
   const documentKey = `${prefix}/station.json`;
   const candidate = await publicationDocument(inspected, revision, now, pilot);
   const validate = pilot ? validateDjnPilotPublished : validatePublishedDataset;
-  requireThat(validate(candidate, inspected.files).ok, 422, 'invalid-publication');
-  for (const asset of inspected.draft.data.assets) {
+  const paths = new Set(candidate.data.assets.map(asset => asset.path));
+  const files = inspected.files.filter(file => paths.has(file.path));
+  requireThat(validate(candidate, files).ok, 422, 'invalid-publication');
+  for (const asset of candidate.data.assets) {
     await immutable(bucket, `${prefix}/${asset.path}`, inspected.contents.get(asset.path)!, asset.mimeType);
   }
   const proposed = jsonBytes(candidate);
@@ -111,12 +115,12 @@ async function buildPublication(bucket: StationBucket, prefix: string, station: 
   const document = written ? proposed : (await readBytes(bucket, documentKey))?.bytes;
   requireThat(document, 503, 'storage-integrity');
   const published: unknown = JSON.parse(new TextDecoder().decode(document));
-  const checked = validate(published, inspected.files);
+  const checked = validate(published, files);
   requireThat(checked.ok && checked.value.dataset.publicationVersion === revision && checked.value.dataset.engineVersion === candidate.engineVersion &&
     checked.value.dataset.contentHash === candidate.contentHash &&
     await sha256(jsonBytes(checked.value.dataset.data)) === candidate.contentHash, 503, 'storage-integrity');
   const manifest: CloudManifest = { protocol: CLOUD_PROTOCOL, kind: 'published', stationId: station, revision,
-    documentHash: await sha256(document), archiveHash: null, assets: assetsOf(inspected), savedAt: checked.value.dataset.publishedAt };
+    documentHash: await sha256(document), archiveHash: null, assets: assetsOf(inspected).filter(asset => paths.has(asset.path)), savedAt: checked.value.dataset.publishedAt };
   await immutable(bucket, `${prefix}/manifest.json`, jsonBytes(manifest), 'application/json');
 }
 
@@ -177,7 +181,10 @@ export function createReleaseHandler(deps: Dependencies = {}) {
       const publicationEnabled = pilot ? env.STATION_DJN_PILOT_PUBLISH_ENABLED === 'true' : env.STATION_PUBLISH_ENABLED === 'true';
       const root = releaseRoot(station) + (pilot ? '/pilot' : ''), draftBase = `${root}/draft`, publicBase = `${root}/published`;
       const operation = (kind: 'media' | 'control', revision: string) => `${root}/operations/${revision}/${kind}.json`;
-      const currentMedia = async (revision: string, checkedAt = now) => validMediaWindow((await readJson(bucket, operation('media', revision)))?.value, revision, checkedAt);
+      const currentMedia = async (revision: string, checkedAt = now, required?: Inspection['draft']['data']) => {
+        const saved = (await readJson(bucket, operation('media', revision)))?.value;
+        return validMediaWindow(saved, revision, checkedAt) && (!required || mediaCovers(saved, required));
+      };
       const currentControl = async (revision: string, checkedAt = now) => controlStatus((await readJson(bucket, operation('control', revision)))?.value, revision, checkedAt, maximum);
       let identity: AdminIdentity | null = null;
       if (admin) {
@@ -252,9 +259,17 @@ export function createReleaseHandler(deps: Dependencies = {}) {
         expectedMatch(request, saved?.etag ?? null);
         const inspected = await draftAt(bucket, draftBase, station, revision);
         const body = await bodyJson(request, kind === 'media' ? 8192 : 1024 * 1024);
+        const previous = saved?.value;
+        if (pilot && kind === 'control' && body.revoke !== true && record(previous) && previous.revoked !== true) {
+          const fresh = controlStatus(previous, revision, now, maximum).status === 'fresh';
+          const oldUntil = previous.validUntil;
+          const extendsWindow = typeof oldUntil !== 'string' || typeof body.validUntil !== 'string' || body.validUntil > oldUntil;
+          requireThat((fresh && !extendsWindow) || body.reconfirmedAll === true, 422, 'control-reconfirmation-required');
+        }
+        const data = pilot ? pilotPublicationData(inspected.draft.data) : inspected.draft.data;
         const attestation = body.revoke === true ?
           (opaqueReference(body.evidenceRef) && saved ? { revoked: true, evidenceRef: body.evidenceRef } : null) :
-          kind === 'media' ? mediaAttestation(body, inspected.draft.data, now) : controlAttestation(body, inspected.draft.data, now, maximum);
+          kind === 'media' ? mediaAttestation(body, data, now) : controlAttestation(body, data, now, maximum);
         requireThat(attestation, 422, kind === 'media' ? 'invalid-media-review' : 'invalid-control-review');
         const entry = { ...attestation, revision, actor: identity!.subject, recordedAt: now };
         await immutable(bucket, `${root}/operations/${revision}/audit/${crypto.randomUUID()}.json`, jsonBytes({ kind, entry }), 'application/json');
@@ -265,20 +280,22 @@ export function createReleaseHandler(deps: Dependencies = {}) {
 
       requireThat(method === 'POST', 405, 'method-not-allowed');
       const inspected = await draftAt(bucket, draftBase, station, revision);
-      const mediaReady = await currentMedia(revision);
+      const pilotDocument = pilot ? await publicationDocument(inspected, revision, now, true) : null;
+      const data = pilotDocument?.data ?? inspected.draft.data;
+      const mediaReady = await currentMedia(revision, now, pilotDocument?.data);
       const control = await currentControl(revision);
       const controlReady = control.status === 'fresh';
-      const pilotDocument = pilot ? await publicationDocument(inspected, revision, now, true) : null;
-      const candidate = pilotDocument ? validateDjnPilotPublished(pilotDocument, inspected.files) : null;
+      const publicPaths = new Set(data.assets.map(asset => asset.path));
+      const candidate = pilotDocument ? validateDjnPilotPublished(pilotDocument, inspected.files.filter(file => publicPaths.has(file.path))) : null;
       const report = candidate ? (candidate.ok ? candidate.value.report : {
         structurallyValid: true, publicationReady: false, issues: candidate.error.issues,
       }) : inspected.report;
-      const data = inspected.draft.data;
-      const pathsReady = !pilot || (candidate?.ok && control.status === 'fresh' &&
+      const pathsReadyFor = (status: typeof control) => !pilot || (candidate?.ok && status.status === 'fresh' &&
         data.qrLocations.length * data.destinations.length <= 48 && data.qrLocations.every(qr => data.destinations.every(destination =>
           findDjnPilotRoute(candidate.value.dataset, { stationId: station, publicationVersion: revision, origin: { kind: 'qr', qrId: qr.id },
             destinationId: destination.id, profile: 'shortest' },
-          { purpose: 'operational', engineVersion: DJN_PILOT_ENGINE, publicationTrusted: true, closure: control }).ok)));
+          { purpose: 'operational', engineVersion: DJN_PILOT_ENGINE, publicationTrusted: true, closure: status }).ok)));
+      const pathsReady = pathsReadyFor(control);
       const pixelReady = !pilot || data.assets.reduce((sum, a) => sum + (a.kind === 'floorMap' ? 0 : (a.width ?? 0) * (a.height ?? 0)), 0) <= 64_000_000;
       const bytesReady = !pilotDocument || (jsonBytes(pilotDocument).byteLength <= 5 * 1024 * 1024 &&
         data.assets.reduce((sum, asset) => sum + asset.byteLength, jsonBytes(pilotDocument).byteLength) <= CLOUD_MAX_BYTES);
@@ -317,8 +334,9 @@ export function createReleaseHandler(deps: Dependencies = {}) {
       }), 'application/json');
       const committedAt = (deps.now ?? (() => new Date()))().toISOString();
       requireThat(!pilot || pilotDeadline(deadline, Date.parse(committedAt)), 409, 'pilot-unavailable');
-      requireThat(await currentMedia(revision, committedAt) && (await currentControl(revision, committedAt)).status === 'fresh',
-        409, 'publication-not-ready');
+      const latestControl = await currentControl(revision, committedAt);
+      requireThat(await currentMedia(revision, committedAt, pilotDocument?.data) &&
+        latestControl.status === 'fresh' && pathsReadyFor(latestControl), 409, 'publication-not-ready');
       const next: PublishedPointer = { protocol: CLOUD_PROTOCOL, stationId: station, revision, updatedAt: committedAt, history: previous, ...(deadline ? { pilotUntil: deadline } : {}) };
       requireThat(await movePointer(bucket, `${publicBase}/current.json`, next, stored?.etag ?? null), 409, 'publication-conflict');
       return response(next, 201);

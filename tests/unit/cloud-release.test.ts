@@ -6,6 +6,8 @@ import { releaseFixture as fixture, djnPilotFixture } from '../fixtures/releaseF
 import { recordReview } from '../../src/domain/editor/reviews';
 import { emptyMeta } from '../../src/domain/editor/state';
 import { createReleaseHandler, releaseRoot } from '../../server/cloud/release';
+import { pilotPublicationData } from '../../server/cloud/pilotPublication';
+import { DJN_PLACEHOLDER } from '../../vendor/mobile-station/packages/station-core/src/pilot.ts';
 import type { ReleaseEnv } from '../../server/cloud/config';
 import { authenticate } from '../../vendor/mobile-station/server/cloud/auth.ts';
 import type { StationBucket } from '../../vendor/mobile-station/server/cloud/storage.ts';
@@ -392,6 +394,45 @@ describe('기간 한정 DJN 시험 공급(합성 자료)', () => {
     h.env.STATION_DJN_PILOT_UNTIL = '2026-12-09T02:30:00.000Z';
     expect((await h.call(pilotPublic + 'current')).status).toBe(404);
     expect((await h.call(base + 'station')).status).toBe(404);
+  });
+
+  it('공개 투영에서만 임시 사진과 DJN 보관소 C를 제외하고 기존 검증 및 실제 사진을 보존합니다', () => {
+    const data = djnPilotFixture().draft.data;
+    const edge = data.edges[0]!;
+    const ref = edge.guide.photo!;
+    const placeholder = data.assets.find(asset => asset.id === ref.assetId)!;
+    placeholder.contentHash = DJN_PLACEHOLDER;
+    data.destinations.push({ ...data.destinations[0]!, id: 'DJN-D004', arrivalPhoto: null });
+    const menu = data.navigationEntries.find(entry => entry.target.kind === 'destinations')!;
+    if (menu.target.kind !== 'destinations') throw Error('fixture navigation');
+    menu.target.destinationIds.push('DJN-D004');
+    const before = structuredClone(data);
+    const result = pilotPublicationData(data);
+    expect(data).toEqual(before);
+    expect(result.edges[0]!.guide).toEqual({ ...edge.guide, photo: null, arrow: null });
+    expect(result.assets).toEqual(data.assets.filter(asset => asset.id !== placeholder.id));
+    expect(result.destinations.map(destination => destination.id)).toEqual(['DJN-D001']);
+    expect(result.navigationEntries.find(entry => entry.id === menu.id)!.target).toMatchObject({ destinationIds: ['DJN-D001'] });
+  });
+
+  it('기존 미디어가 현재 공개 자산을 같은 해시로 모두 보장해야 하며 통행 기간 연장은 전 구간 재확인을 요구합니다', async () => {
+    const h = setup(true);
+    const { endpoint, revision, candidate } = await prepare(h);
+    const mediaKey = `${releaseRoot('DJN')}/pilot/operations/${revision}/media.json`;
+    const entry = h.bucket.entries.get(mediaKey)!;
+    const parsed = JSON.parse(new TextDecoder().decode(entry.bytes));
+    const modified = { ...parsed, assets: parsed.assets.slice(1) };
+    h.bucket.entries.set(mediaKey, { ...entry, bytes: jsonBytes(modified) });
+    expect(await h.call(endpoint + 'validate', 'POST', {}).then(r => r.json())).toMatchObject({ mediaReady: false });
+    h.bucket.entries.set(mediaKey, entry);
+    expect(await h.call(endpoint + 'validate', 'POST', {}).then(r => r.json())).toMatchObject({ mediaReady: true });
+    const control = await h.call(endpoint + 'control-review').then(r => r.json()) as { etag: string };
+    const review = fieldCheck(candidate.draft);
+    const update = { ...review, validUntil: '2026-12-09T02:01:00.000Z' };
+    const rejected = await h.call(endpoint + 'control-review', 'PUT', update, control.etag);
+    expect(rejected.status).toBe(422);
+    expect(await rejected.json()).toMatchObject({ errorCode: 'control-reconfirmation-required' });
+    expect((await h.call(endpoint + 'control-review', 'PUT', { ...update, reconfirmedAll: true }, control.etag)).status).toBe(200);
   });
 
   it('연결 단절과 승인 스위치 누락을 각각 차단하고 기존 포인터를 건드리지 않습니다', async () => {

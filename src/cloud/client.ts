@@ -16,6 +16,17 @@ export interface ReleaseStatus {
   pilotUntil?: string;
 }
 type ProofKind = 'media-review' | 'control-review';
+function reviewKey(issue: unknown): string | null {
+  if (!object(issue) || typeof issue.recordId !== 'string' || typeof issue.path !== 'string' ||
+    !['approval.verification', 'approval.development', 'approval.usage'].includes(String(issue.code))) return null;
+  const parts = issue.path.split('/');
+  const collection = parts[2];
+  if (collection === 'station') return 'station';
+  if (collection === 'edges') return `${parts[4] === 'guide' ? (parts[5] === 'direction' ? 'direction' : 'guide') : 'edge'}:${issue.recordId}`;
+  const prefixes: Record<string, string> = { nodes: 'node', floors: 'floor', assets: 'asset', qrLocations: 'qr', destinations: 'destination' };
+  const prefix = collection && prefixes[collection];
+  return prefix ? `${prefix}:${issue.recordId}` : null;
+}
 export type CloudReview = { etag: string | null; review: Record<string, unknown> | null };
 const object = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
@@ -30,7 +41,13 @@ export function createStationCloudClient(origin: string, fetcher: typeof fetch =
     const signal = AbortSignal.timeout(timeoutMs);
     try {
       const response = await fetcher(`${origin}/api/admin/stations/${station}${pilot ? '/pilot' : ''}/${action}`, { ...init, credentials: 'include', redirect: 'error', cache: 'no-store', signal });
-      if (!response.ok) throw Error(`cloud-http-${response.status}`);
+      if (!response.ok) {
+        if (pilot && response.status === 422 && action.endsWith('/control-review')) {
+          const detail = await response.json().catch(() => null) as { errorCode?: unknown } | null;
+          if (detail?.errorCode === 'control-reconfirmation-required') throw Error('control-reconfirmation-required');
+        }
+        throw Error(`cloud-http-${response.status}`);
+      }
       const value = await read(response);
       signal.throwIfAborted();
       return value;
@@ -123,9 +140,10 @@ export function createStationCloudClient(origin: string, fetcher: typeof fetch =
         throw Error('invalid-validation-response');
       }
       const issues = result.report.issues.flatMap(issue =>
-        object(issue) && typeof issue.code === 'string' && typeof issue.path === 'string' ? [`${issue.code} · ${issue.path}`] : []);
+        object(issue) && typeof issue.code === 'string' && typeof issue.path === 'string' ? [`${issue.code} · ${issue.path}${typeof issue.recordId === 'string' ? ` · ${issue.recordId}` : ''}`] : []);
       return { ready: result.publicationReady === true, mediaReady: result.mediaReady === true, controlReady: result.controlReady === true,
-        pathsReady: result.pathsReady !== false, pixelReady: result.pixelReady !== false, bytesReady: result.bytesReady !== false, issues };
+        pathsReady: result.pathsReady !== false, pixelReady: result.pixelReady !== false, bytesReady: result.bytesReady !== false,
+        reviewKeys: [...new Set(result.report.issues.map(reviewKey).filter(key => key !== null))], issues };
     },
     async review(station: string, revision: string, kind: ProofKind) {
       return readReview(await json(station, `revisions/${revision}/${kind}`));

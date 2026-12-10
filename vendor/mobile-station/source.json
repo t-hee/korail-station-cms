@@ -4,7 +4,7 @@
   "files": {
     "packages/station-core/contract/v1.1/routing.types.ts": "76bf6914ea52dad1931a37ee8624a913b030bf2edcec71c2b99157add1f25206",
     "packages/station-core/contract/v1.1/types.ts": "39f086204db6043b6c126abc0df36aa50b6a848c418287f4e2037b3cedcc581a",
-    "packages/station-core/src/buildGuideSteps.ts": "bdffa27bfe22571704637be6d1aee8e330f6cf7502335177b97b0f9f2a9c4271",
+    "packages/station-core/src/buildGuideSteps.ts": "7ab192479005e743fc28690c1c3ddf6652c2edf4d18aa87c8e3761f2eb37c554",
     "packages/station-core/src/buildRouteGeometry.ts": "e9ab9b92cccb3a4725fbdf334da5df2694c01d8af66de1ea115b90ed4e76639e",
     "packages/station-core/src/contract.ts": "c924817c8d2fc878d649062203620d2d03b5f7a72b591faa0067b357555925a5",
     "packages/station-core/src/dates.ts": "7cd2c51db033d2aa2cdd32b21b579fb9772c6cf7a2e4e2a74a793ab7e86e7be1",
@@ -17,19 +17,19 @@
     "packages/station-core/src/findRoute.ts": "dc1cb4318c03a930e87a41a6bf26bfb0ea906f960b3ff5e0f39b7643cbc7cb79",
     "packages/station-core/src/geometry/prepareGeometry.ts": "018b14d80a45043572b087c673e32112a10c5104542fef4a2331ab59fbeb61c8",
     "packages/station-core/src/ids.ts": "1a4b5007897445dc8111b85190bc8b6dfa704ffbc3896e20e66992149fcee92f",
-    "packages/station-core/src/index.ts": "06b0a7c3b95ecbc293872dbea9ec38b8b3ff380d641e576964888ad430398bae",
+    "packages/station-core/src/index.ts": "574a30ac356a896f4f3ebe74084f290b6d2799cb0c984d816459b29da865f9c1",
     "packages/station-core/src/internal/freezeGraph.ts": "890ea8f5b129d5bd66ebd62a0ccc05ca4d74eb4db5836678609766102a2c3177",
     "packages/station-core/src/internal/validatedSnapshots.ts": "4139e7a2f9899607e9c255b763e1d3ec59807b238222f994e9c37e028bd49371",
     "packages/station-core/src/issues.ts": "307b9c086b166eef160fe91bf92edf53448f3618f8aef62096da1d0a505da6f9",
     "packages/station-core/src/numbers.ts": "186a9bf2cf36591d3965a85a6b33086e82e261dd33dbbe65c8e71c5d269c1bb4",
-    "packages/station-core/src/pilot.ts": "05101e598b893a5a6945049cb7d536b6cfc66caec07bbcf3faa83d4d70f364b1",
+    "packages/station-core/src/pilot.ts": "671ecef84408d394f89a880041a472d48d4f94168d734694f3206b6df92cb4b7",
     "packages/station-core/src/publication/checkPublicationReadiness.ts": "70911c603f1160c9063929a1baaedc28c7097c1eec42e92cb901f7fb2fa6ea0e",
-    "packages/station-core/src/publication/collectPublicationIssues.ts": "f4f7fffbaa1a1e3d42acfa8e7a604976e1a2f42d42f771978da8dfd24690c73e",
+    "packages/station-core/src/publication/collectPublicationIssues.ts": "d3413d26aad5d6a11e33661df8ecdb94befb0b08e58a5b69d7ec6b3958859102",
     "packages/station-core/src/resolveQrLocation.ts": "5baf5ce78cdf56873b65d4b775928f0906a2cb4440e901492a3c36fdaae8873d",
     "packages/station-core/src/routing/consumeRoute.ts": "4375a226ca1ef1421d91a8808b4e786105b2dbabadc1eba4836d51fb768b1739",
     "packages/station-core/src/routing/dijkstra.ts": "016ce94ef47422250a4da2ed5f30111d5267c3c34db6b40064f1e0717f79cfdd",
     "packages/station-core/src/routing/eligibility.ts": "431964b3e10a846847710b9926c847b13af50429b20c2bd54c16b879d2df2436",
-    "packages/station-core/src/routing/guideMedia.ts": "ba304c0ad77516afde1edf0005bee117c86ac9dbae7291723c37b9580ca29772",
+    "packages/station-core/src/routing/guideMedia.ts": "a687fc22c688a790ef6800ea9261e0915d7e7733f480e891ab330eae9a395004",
     "packages/station-core/src/routing/prepare.ts": "7ce7aea035393ed44011865545c1aede0b424bca12b8cfff569aa72f475b4a16",
     "packages/station-core/src/routing/request.ts": "5a652f381a3e05bc6c3bc1dcd25770388530325c64863e1796fcca1e7b4f86ff",
     "packages/station-core/src/routing/routeData.ts": "35cc745eb0dac98da413cadd3250dc914979f51294d9eb7082385caf2f7fc870",
@@ -45,5 +45,5 @@
     "src/dev/cms/media.ts": "6915b1993d740223cb3e86be04c3a557858165dcccc9ee056b8037d656e906de",
     "src/dev/cms/zip.ts": "874a458ad47c4dc32e505df1c1a25d5a6a364c8c36a464110f1b39f671cb3a5d"
   },
-  "pilotCommit": "498532317a6d5bd33c39d498eddeb57efaee9ebd"
+  "pilotCommit": "e7ef5ee40ab2cb78f8aa6c6036b1e59259558abd"
 }

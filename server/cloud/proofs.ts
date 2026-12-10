@@ -30,8 +30,20 @@ export function mediaAttestation(input: Record<string, unknown>, data: Dataset, 
     assets: data.assets.map(a => ({ id: a.id, revision: a.revision, contentHash: a.contentHash, approval: a.usageApproval })) };
 }
 
+// 저장된 같은 revision의 승인 범위 중 실제 공개할 자산만 ID·revision·해시·승인 근거까지 대조합니다.
+export function mediaCovers(value: unknown, data: Dataset): boolean {
+  if (!record(value) || !Array.isArray(value.assets)) return false;
+  const approvals = new Map(value.assets.filter(record).map(asset => [asset.id, asset]));
+  return data.assets.every(asset => {
+    const approval = approvals.get(asset.id);
+    return approval?.revision === asset.revision && approval.contentHash === asset.contentHash &&
+      record(approval.approval) && approval.approval.status === asset.usageApproval.status &&
+      approval.approval.evidenceRef === asset.usageApproval.evidenceRef;
+  });
+}
+
 export function validMediaWindow(value: unknown, revision: string, now: string): boolean {
-  if (!record(value)) return false;
+  if (!record(value) || value.revoked === true) return false;
   const { validFrom, validUntil, authorityRef, approvalRef } = value;
   return value.revision === revision && value.browserDecoded === true && value.publicContentReviewed === true &&
     opaqueReference(authorityRef) && opaqueReference(approvalRef) && utc(validFrom) && utc(validUntil) && validFrom <= now && now < validUntil;
