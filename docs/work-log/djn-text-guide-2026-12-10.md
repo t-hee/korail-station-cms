@@ -7,3 +7,9 @@ CMS 백업·클라우드에서 독립된 DJN 시험 검증·게시 영역의 서
 r1350의 로컬 서버 ZIP에는 게시 투영만 적용해 지점 30개, 구간 41개, QR 3개를 보존하고 목적지 3개와 실사진 31장을 공급하는 것을 확인했다. 임시 이미지 13개는 제외했다. 합성 통제 조건에서 아홉 경로를 검증했다. 실제 운영 R2, 통행 기록 및 미디어 승인 기록은 변경하지 않았다.
 
 실행한 검사 명령은 npm run typecheck, npm run test, npm run lint, npm run verify:contract, npm run test:e2e:pilot, npm run test:e2e:release, CMS·모바일 Production 빌드 및 Pages Functions 컴파일이다. 모바일 소스 기준은 vendor/mobile-station/source.json의 pilotCommit을 따른다. 현장 시험 소비기는 CMS 공개 변경에 앞서 배포한다.
+
+## r1350 게시 요청 시간 초과 복구
+
+운영 공개 API는 `404 version-unavailable`을 반환했고, 로그인한 관리자가 현재 공개 revision이 비어 있음을 확인했다. 배포된 코드에서 게시 POST는 일반 요청의 10초 제한을 사용했다. 게시와 복구 요청의 제한만 120초로 연장한다. 응답을 확인할 수 없으면 클라이언트가 공개·초안 revision을 조회한다. 완료가 확인되지 않으면 관리자가 서버 상태를 다시 확인할 때까지 게시 입력을 잠근다. 동일 revision 재요청은 공개 포인터를 갱신하지 않으며 동시 요청의 포인터 충돌 검사는 유지한다.
+
+원본 r1350 ZIP으로 격리 검증했다. 공개 자산 34개의 저장에 각각 350ms를 주입하자 사전 검사는 69ms, 실제 게시 코드는 12.0초 걸렸다. 같은 revision을 다시 요청해도 추가 저장은 없었다. 운영 Cloudflare의 처리 시간과 활동 로그는 확인하지 못했다. 운영 적용은 CMS만 배포하고 새로고침한 뒤 저장된 r1350을 불러와 유효한 기존 기록으로 게시한다.

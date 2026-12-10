@@ -249,6 +249,26 @@ describe('CMS 실역사 저장 및 게시 계약', () => {
     expect((await h.call(publicPath(first, 'assets/LAB-A101'))).status).toBe(404);
   });
 
+  it('같은 revision을 동시에 게시하거나 재요청해도 공개 포인터는 최초 한 번만 확정합니다', async () => {
+    const h = setup();
+    const sample = fixture();
+    const revision = await save(h, sample.zip);
+    await confirm(h, revision, sample.draft);
+    const send = () => h.call(act(revision, 'publish'), 'POST', approval(revision, null));
+    const responses = await Promise.all([send(), send()]);
+    const committed = responses.find(result => result.status === 201)!;
+    expect(responses.map(result => result.status).sort()).toEqual([200, 201]);
+    const pointer = await committed.json();
+    expect(await responses.find(result => result.status === 200)!.json()).toMatchObject({ revision, updatedAt: pointer.updatedAt });
+    const written = h.bucket.writes;
+    h.setNow('2026-12-09T01:02:00.000Z');
+    const retry = await send();
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ revision, updatedAt: pointer.updatedAt });
+    expect(h.bucket.writes).toBe(written);
+    expect(await h.call(admin + 'release').then(result => result.json())).toMatchObject({ publishedRevision: revision });
+  });
+
   it('게시 revision의 통행 변경과 철회만 로그인 없는 조회에 반영합니다', async () => {
     const h = setup();
     const { draft, zip } = fixture();

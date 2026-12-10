@@ -5,6 +5,7 @@ import { cloudRevision, boundedBody } from '../../vendor/mobile-station/src/clou
 const MAX_ARCHIVE_BYTES = 32 * 1024 * 1024;
 const API_TIMEOUT_MS = 10_000;
 const DRAFT_TRANSFER_TIMEOUT_MS = 120_000;
+const PUBLICATION_TIMEOUT_MS = 120_000;
 const savingDrafts = new Set<string>();
 
 export interface ReleaseStatus {
@@ -61,9 +62,9 @@ export function createStationCloudClient(origin: string, fetcher: typeof fetch =
       || !/^[a-f0-9]{64}$/.test(String(Reflect.get(input, 'revision'))) || typeof Reflect.get(input, 'updatedAt') !== 'string') throw Error('invalid-cloud-response');
     return { revision: Reflect.get(input, 'revision') as string, updatedAt: Reflect.get(input, 'updatedAt') as string };
   }
-  async function json(station: string, action: string, init?: RequestInit): Promise<unknown> {
+  async function json(station: string, action: string, init?: RequestInit, timeoutMs = API_TIMEOUT_MS): Promise<unknown> {
     return request(station, action, async response =>
-      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await boundedBody(response.body, 5 * 1024 * 1024))) as unknown, init);
+      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await boundedBody(response.body, 5 * 1024 * 1024, timeoutMs))) as unknown, init, timeoutMs);
   }
   function post(method: 'PUT' | 'POST', body: unknown, options: Record<string, string> = {}): RequestInit {
     return { method, headers: { 'Content-Type': 'application/json', 'X-Station-Intent': 'cloud-save', ...options }, body: JSON.stringify(body) };
@@ -154,7 +155,7 @@ export function createStationCloudClient(origin: string, fetcher: typeof fetch =
     },
     async publish(station: string, revision: string, expectedPublishedRevision: string | null, approvalRef: string, rollback: boolean) {
       const result = await json(station, `revisions/${revision}/${rollback ? 'rollback' : 'publish'}`,
-        post('POST', { revision, expectedPublishedRevision, approvalRef, confirmOperationalApproval: true }));
+        post('POST', { revision, expectedPublishedRevision, approvalRef, confirmOperationalApproval: true }), PUBLICATION_TIMEOUT_MS);
       const saved = pointer(result, station);
       if (saved.revision !== revision) throw Error('invalid-publication-revision');
       return saved;

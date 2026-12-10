@@ -47,6 +47,7 @@ export function ReleaseConsole({ station, origin, pilot = false }: { station: st
   const [validation, setValidation] = useState<Awaited<ReturnType<Client['validate']>> | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [unconfirmedPublication, setUnconfirmedPublication] = useState<string | null>(null);
   const running = useRef(false);
 
   async function perform(action: () => Promise<void>) {
@@ -66,17 +67,29 @@ export function ReleaseConsole({ station, origin, pilot = false }: { station: st
     setControl(null);
   }
 
-  async function refresh() {
-    clearLoaded();
-    setSummary(null);
+  async function readSummary(): Promise<Summary> {
     const connection = client();
     const [release, draft] = await Promise.all([connection.release(station), connection.current(station)]);
-    const next = { ...release, draftRevision: draft?.revision ?? null };
-    const selected = draft?.revision ?? release.publishedRevision ?? '';
+    return { ...release, draftRevision: draft?.revision ?? null };
+  }
+
+  async function refresh() {
+    setValidation(null);
+    const next = await readSummary();
+    const selected = next.draftRevision ?? next.publishedRevision ?? '';
     setSummary(next);
     setRevision(selected);
+    if (next.publishedRevision && next.publishedRevision === unconfirmedPublication) {
+      setUnconfirmedPublication(null);
+      setStatus(`공개 revision ${next.publishedRevision} 게시 완료를 서버에서 확인했습니다.`);
+      return;
+    }
     if (pilot && selected) await load(selected, next);
-    else setStatus('서버 revision을 확인했습니다.');
+    else {
+      clearLoaded();
+      setStatus('서버 revision을 확인했습니다.');
+    }
+    setUnconfirmedPublication(null);
   }
 
   async function load(selected = revision, release = summary) {
@@ -116,6 +129,38 @@ export function ReleaseConsole({ station, origin, pilot = false }: { station: st
     const checked = await client().validate(station, loaded.revision);
     setValidation(checked);
     setStatus(checked.ready ? '게시 사전 검사를 통과했습니다.' : '게시 사전 검사에 미충족 항목이 있습니다.');
+  }
+
+  async function publishApproved(approvalRef: string, rollback: boolean) {
+    if (!loaded || !summary || unconfirmedPublication || loaded.revision === summary.publishedRevision) return;
+    const target = loaded.revision;
+    setStatus('서버에서 공개 자료를 검사하고 저장하는 중입니다. 최대 120초까지 걸릴 수 있습니다.');
+    try {
+      const result = await client().publish(station, target, summary.publishedRevision, approvalRef, rollback);
+      clearLoaded();
+      setSummary({ ...summary, publishedRevision: result.revision,
+        history: [...new Set([...summary.history, ...(summary.publishedRevision ? [summary.publishedRevision] : [])])].filter(id => id !== result.revision) });
+      setStatus(`공개 revision ${result.revision} ${rollback ? '복구 완료' : '게시 완료'}`);
+    } catch (error) {
+      const diagnosis = error instanceof Error && error.message === 'cloud-timeout' ?
+        '게시 응답 대기 시간이 초과되었습니다.' : labelError(error);
+      setValidation(null);
+      setUnconfirmedPublication(target);
+      setStatus(`${diagnosis} 서버 revision을 조회합니다.`);
+      try {
+        const next = await readSummary();
+        setSummary(next);
+        if (next.publishedRevision === target) {
+          setUnconfirmedPublication(null);
+          setStatus(`공개 revision ${target} ${rollback ? '복구' : '게시'} 완료를 서버에서 확인했습니다.`);
+          return;
+        }
+      } catch {
+        setStatus(`${diagnosis} 서버 revision 조회에도 실패했습니다. ‘서버 초안과 공개 revision 확인’을 다시 누르세요.`);
+        return;
+      }
+      setStatus(`${diagnosis} 요청한 revision의 게시 완료가 아직 확인되지 않았습니다. ‘서버 초안과 공개 revision 확인’을 누르세요.`);
+    }
   }
 
   async function savePending(values: FormData) {
@@ -209,21 +254,15 @@ export function ReleaseConsole({ station, origin, pilot = false }: { station: st
       {pilot && validation && summary.canPublish && summary.canWrite && loaded.revision === summary.draftRevision &&
         <PendingReviews key={`pending:${loaded.revision}`} workspace={loaded.workspace} keys={validation.reviewKeys} busy={busy}
           save={values => void perform(() => savePending(values))} />}
-      {summary.canPublish && summary.canWrite && summary.publicationEnabled &&
-        (rollback || loaded.revision === summary.draftRevision) && <form className="stack" key={`revision-form:${loaded.revision}`} onSubmit={event => {
+      {summary.canPublish && summary.canWrite && summary.publicationEnabled && loaded.revision !== summary.publishedRevision &&
+        (rollback || loaded.revision === summary.draftRevision) && <form className="stack" key={`publish:${loaded.revision}`} onSubmit={event => {
           const f = submitted(event);
-          if (!validation?.ready || f.get('confirmed') !== 'on') return;
-          void perform(async () => {
-            const result = await client().publish(station, loaded.revision, summary.publishedRevision, field(f, 'approval'), rollback);
-            clearLoaded();
-            setSummary({ ...summary, publishedRevision: result.revision,
-              history: [...new Set([...summary.history, ...(summary.publishedRevision ? [summary.publishedRevision] : [])])].filter(id => id !== result.revision) });
-            setStatus(`공개 revision ${result.revision} ${rollback ? '복구 완료' : '게시 완료'}`);
-          });
+          if (!validation?.ready || unconfirmedPublication || f.get('confirmed') !== 'on') return;
+          void perform(() => publishApproved(field(f, 'approval'), rollback));
         }}>
           <label>게시 승인 근거 코드<input name="approval" required maxLength={96} /></label>
           <label className="check"><input type="checkbox" name="confirmed" required />{pilot ? '선택한 revision의 기간 제한 시험 공개를 승인합니다.' : '선택한 revision의 운영 공개를 승인합니다.'}</label>
-          <button type="submit" disabled={busy || !validation?.ready}>{rollback ? '선택한 공개 버전 복구' : '선택한 revision 게시'}</button>
+          <button type="submit" disabled={busy || !validation?.ready || Boolean(unconfirmedPublication)}>{rollback ? '선택한 공개 버전 복구' : '선택한 revision 게시'}</button>
         </form>}
     </>}
   </section>;

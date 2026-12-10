@@ -315,6 +315,11 @@ export function createReleaseHandler(deps: Dependencies = {}) {
       const body = await bodyJson(request, 8192);
       requireThat(body.confirmOperationalApproval === true && body.revision === revision && opaqueReference(body.approvalRef), 400, 'approval-required');
       const { pointer, stored } = await readPointer(bucket, publicBase, station);
+      if (command === 'publish') {
+        requireThat((await readPointer(bucket, draftBase, station)).pointer?.revision === revision, 409, 'draft-no-longer-current');
+        // 타임아웃 뒤 같은 revision을 다시 요청하면 이미 확정된 공개 포인터를 반환합니다.
+        if (pointer?.revision === revision) return response(pointer);
+      }
       requireThat(body.expectedPublishedRevision === (pointer?.revision ?? null), 409, 'publication-conflict');
       const history = historyOf(stored);
       const prefix = revisionPath(publicBase, revision);
@@ -322,8 +327,6 @@ export function createReleaseHandler(deps: Dependencies = {}) {
         requireThat(!pilot, 409, 'rollback-version-unavailable');
         requireThat(pointer && history.includes(revision) && revision !== pointer.revision, 409, 'rollback-version-unavailable');
         requireThat(await manifestAt(bucket, prefix, station, revision, 'published'), 503, 'storage-integrity');
-      } else {
-        requireThat((await readPointer(bucket, draftBase, station)).pointer?.revision === revision, 409, 'draft-no-longer-current');
       }
       // 복구도 기존 공개 자료를 다시 대조합니다. 부분 업로드가 실패하면 기존 current가 남습니다.
       await buildPublication(bucket, prefix, station, revision, inspected, now, pilot);
@@ -338,7 +341,12 @@ export function createReleaseHandler(deps: Dependencies = {}) {
       requireThat(await currentMedia(revision, committedAt, pilotDocument?.data) &&
         latestControl.status === 'fresh' && pathsReadyFor(latestControl), 409, 'publication-not-ready');
       const next: PublishedPointer = { protocol: CLOUD_PROTOCOL, stationId: station, revision, updatedAt: committedAt, history: previous, ...(deadline ? { pilotUntil: deadline } : {}) };
-      requireThat(await movePointer(bucket, `${publicBase}/current.json`, next, stored?.etag ?? null), 409, 'publication-conflict');
+      const committed = await movePointer(bucket, `${publicBase}/current.json`, next, stored?.etag ?? null);
+      if (!committed && command === 'publish') {
+        const latest = (await readPointer(bucket, publicBase, station)).pointer;
+        if (latest?.revision === revision) return response(latest);
+      }
+      requireThat(committed, 409, 'publication-conflict');
       return response(next, 201);
     } catch (error) {
       return cors(response({ errorCode: error instanceof Failure ? error.message : 'storage-or-validation-failed' }, error instanceof Failure ? error.status : 503));

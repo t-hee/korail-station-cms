@@ -147,6 +147,23 @@ describe('클라우드 요청 제한시간', () => {
     expect(vi.mocked(AbortSignal.timeout).mock.calls).toEqual([[120_000], [120_000]]);
   });
 
+  it('게시 요청은 11초 뒤 성공하고 120초에서 자동 재시도 없이 종료한다', async () => {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockImplementationOnce(async (_url, init) => delayedResponse(init!.signal!, 11_000, Response.json(pointer)))
+      .mockImplementationOnce(async (_url, init) => delayedResponse(init!.signal!, 121_000, Response.json(pointer)));
+    const client = createStationCloudClient(origin, fetcher);
+    const success = expect(client.publish('TEST', revision, null, 'QA-APPROVAL', false)).resolves.toMatchObject({ revision });
+    await vi.advanceTimersByTimeAsync(11_000);
+    await success;
+    const failure = expect(client.publish('TEST', revision, null, 'QA-APPROVAL', false)).rejects.toThrow('cloud-timeout');
+    await vi.advanceTimersByTimeAsync(119_999);
+    expect(fetcher.mock.calls[1]?.[1]?.signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await failure;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(AbortSignal.timeout).mock.calls).toEqual([[120_000], [120_000]]);
+  });
+
   it('현재 revision과 소규모 요청은 10초를 유지하고 연결 오류와 구분한다', async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockImplementationOnce(async (_url, init) => delayedResponse(init!.signal!, 11_000, Response.json(pointer)))

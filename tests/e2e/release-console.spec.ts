@@ -71,3 +71,74 @@ test('동일 출처 관리자에서 revision 검토·통행 확인 후 명시적
   await expect(panel.getByRole('status')).toContainText('게시 완료');
   expect(published).toBe(true);
 });
+
+for (const committed of [true, false]) {
+  test(`게시 타임아웃 후 ${committed ? '공개 완료를 복원합니다' : '서버 확인 전 재게시를 막습니다'}`, async ({ page }) => {
+    const files = unzipSync(readFileSync('contract/v1.1/mock-station.zip'));
+    const zip = Buffer.from(zipSync({ ...Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path.replaceAll('TEST', 'DJN'), bytes])),
+      'station.json': Buffer.from(Buffer.from(files['station.json']!).toString().replaceAll('TEST', 'DJN')) }));
+    const revision = createHash('sha256').update(zip).digest('hex');
+    const pointer = { protocol: 'station-cloud-v1', stationId: 'DJN', revision, updatedAt: '2026-12-09T01:30:00.000Z' };
+    let publishCalls = 0;
+    let releaseReads = 0;
+    let draftReads = 0;
+    await page.addInitScript(() => {
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      AbortSignal.timeout = ms => {
+        if (ms !== 120_000) return timeout(ms);
+        const controller = new AbortController();
+        window.addEventListener('test-publish-timeout', () => controller.abort(new DOMException('timeout', 'TimeoutError')), { once: true });
+        return controller.signal;
+      };
+    });
+    await page.route('**/api/admin/stations/DJN/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path.endsWith('/current')) { draftReads++; return route.fulfill({ json: pointer }); }
+      if (path.endsWith('/release')) {
+        releaseReads++;
+        return route.fulfill({ json: { canWrite: true, canPublish: true, publicationEnabled: true,
+          publishedRevision: publishCalls && committed ? revision : null, history: [] } });
+      }
+      if (path.endsWith('/package')) return route.fulfill({ contentType: 'application/zip', body: zip });
+      if (path.endsWith('/validate')) return route.fulfill({ json: {
+        revision, publicationReady: true, mediaReady: true, controlReady: true, report: { issues: [] },
+      } });
+      if (path.endsWith('/publish')) { publishCalls++; return; }
+      return route.fulfill({ json: { etag: null, review: null } });
+    });
+    await page.goto('/');
+    await page.getByRole('navigation', { name: '관리자 화면' }).getByRole('button', { name: '백업·클라우드' }).click();
+    const panel = page.getByLabel('실제 역사 게시');
+    const refresh = panel.getByRole('button', { name: '서버 초안과 공개 revision 확인' });
+    const load = panel.getByRole('button', { name: '서버 ZIP 검사 및 불러오기' });
+    const validate = panel.getByRole('button', { name: '게시 사전 검사', exact: true });
+    const publish = panel.getByRole('button', { name: '선택한 revision 게시' });
+    await refresh.click();
+    await load.click();
+    await validate.click();
+    await panel.getByLabel('게시 승인 근거 코드').fill('QA-PUBLISH');
+    await panel.getByLabel('선택한 revision의 운영 공개를 승인합니다.').check();
+    await publish.click();
+    await expect.poll(() => publishCalls).toBe(1);
+    await expect(publish).toBeDisabled();
+    const previousDraftReads = draftReads;
+    await page.evaluate(() => window.dispatchEvent(new Event('test-publish-timeout')));
+    if (committed) {
+      await expect(panel.getByRole('status')).toContainText('게시 완료를 서버에서 확인했습니다');
+      await expect(publish).toHaveCount(0);
+    } else {
+      await expect(panel.getByRole('status')).toContainText('게시 완료가 아직 확인되지 않았습니다');
+      await expect(publish).toBeDisabled();
+      await validate.click();
+      await expect(panel.getByRole('status')).toContainText('게시 사전 검사를 통과했습니다');
+      await expect(publish).toBeDisabled();
+      await refresh.click();
+      await load.click();
+      await validate.click();
+      await expect(publish).toBeEnabled();
+    }
+    expect(releaseReads).toBe(committed ? 2 : 3);
+    expect(draftReads - previousDraftReads).toBe(committed ? 1 : 2);
+    expect(publishCalls).toBe(1);
+  });
+}
