@@ -3,23 +3,14 @@ import { DJN_PLACEHOLDER } from '../../vendor/mobile-station/packages/station-co
 
 type Data = DeepReadonly<DraftEnvelope>['data'];
 
-// 이 DJN 현장 시험에서 방향성 연결이 확인되지 않은 목적지입니다. 일반 게시와 원본 초안은 그대로입니다.
-const FIELD_EXCLUDED_DESTINATION = 'DJN-D004';
-
+// 2026-12-10 16시: 오전에 방향성 연결 미확인으로 넣었던 DJN-D004(물품보관소 C) 고정 제외를 해제합니다.
+// 하행 구간 DJN-E079 등록과 현장 동선·사진 확인이 끝났습니다. 목적지 범위는 시험 사본 선택(pilotScope)과
+// 게시 사전 검사(모든 QR×목적지 경로·통행 확인·미디어 승인)로만 정합니다. 서버 코드에 목적지 ID를 두지 않습니다.
 export function pilotPublicationData(data: Data): Data {
   const placeholders = new Set(data.assets.filter(asset => asset.contentHash === DJN_PLACEHOLDER).map(asset => asset.id));
-  const omitted = data.station.id === 'DJN' ? FIELD_EXCLUDED_DESTINATION : null;
-  const droppedArrival = data.destinations.find(row => row.id === omitted)?.arrivalPhoto?.assetId;
-  const destinations = omitted ? data.destinations.filter(row => row.id !== omitted) : data.destinations;
-  const navigationEntries = omitted ? data.navigationEntries.flatMap(entry => {
-    if (entry.target.kind !== 'destinations' || !entry.target.destinationIds.includes(omitted)) return [entry];
-    const destinationIds = entry.target.destinationIds.filter(id => id !== omitted);
-    return destinationIds.length ? [{ ...entry, target: { kind: 'destinations' as const, destinationIds } }] : [];
-  }) : data.navigationEntries;
   // 공개 투영입니다. 이미 확인한 지점·방향·안내 문구와 그 증빙은 원본 revision에 고정합니다.
   const edges = data.edges.map(edge => edge.guide.photo && placeholders.has(edge.guide.photo.assetId)
     ? { ...edge, guide: { ...edge.guide, photo: null, arrow: null } } : edge);
-  const assets = data.assets.filter(asset => !placeholders.has(asset.id) &&
-    (asset.id !== droppedArrival || destinations.some(row => row.arrivalPhoto?.assetId === asset.id)));
-  return { ...data, destinations, navigationEntries, edges, assets };
+  const assets = data.assets.filter(asset => !placeholders.has(asset.id));
+  return { ...data, edges, assets };
 }

@@ -416,7 +416,9 @@ describe('기간 한정 DJN 시험 공급(합성 자료)', () => {
     expect((await h.call(base + 'station')).status).toBe(404);
   });
 
-  it('공개 투영에서만 임시 사진과 DJN 보관소 C를 제외하고 기존 검증 및 실제 사진을 보존합니다', () => {
+  // 2026-12-10 16시: D004 고정 제외를 해제했으므로(E079 등록·현장 확인 완료) 기대값을 '목적지·메뉴 보존'으로 바꿉니다.
+  // 임시 사진 제외·원본 불변·실제 사진 보존 검사는 그대로입니다.
+  it('공개 투영에서만 임시 사진을 제외하고 목적지·메뉴·기존 검증 및 실제 사진을 보존합니다', () => {
     const data = djnPilotFixture().draft.data;
     const edge = data.edges[0]!;
     const ref = edge.guide.photo!;
@@ -431,8 +433,8 @@ describe('기간 한정 DJN 시험 공급(합성 자료)', () => {
     expect(data).toEqual(before);
     expect(result.edges[0]!.guide).toEqual({ ...edge.guide, photo: null, arrow: null });
     expect(result.assets).toEqual(data.assets.filter(asset => asset.id !== placeholder.id));
-    expect(result.destinations.map(destination => destination.id)).toEqual(['DJN-D001']);
-    expect(result.navigationEntries.find(entry => entry.id === menu.id)!.target).toMatchObject({ destinationIds: ['DJN-D001'] });
+    expect(result.destinations.map(destination => destination.id)).toEqual(['DJN-D001', 'DJN-D004']);
+    expect(result.navigationEntries.find(entry => entry.id === menu.id)!.target).toMatchObject({ destinationIds: ['DJN-D001', 'DJN-D004'] });
   });
 
   it('기존 미디어가 현재 공개 자산을 같은 해시로 모두 보장해야 하며 통행 기간 연장은 전 구간 재확인을 요구합니다', async () => {
