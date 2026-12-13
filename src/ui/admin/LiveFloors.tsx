@@ -58,19 +58,19 @@ export function LiveFloorDialog({ ws, action, onClose, onFloorChange, apply, ass
       ? result.value.draft.data.floors.find(f => f.order === floorNumber)?.id
       : action.floorId;
     if (id && (action.mode === 'edit' || scale)) {
-      result = setFloorScale(result.value, id, scale?.metersPerUnit ?? null, scale?.evidence ?? null);
+      result = setFloorScale(result.value, id, scale?.metersPerUnit ?? null);
       if (!result.ok) return result.message;
     }
-    if (id && (source || measurement || (floor && action.mode === 'edit' &&
-      (floor.metersPerUnit !== (scale?.metersPerUnit ?? null) || floor.scaleEvidenceRef !== (scale?.evidence ?? null))))) {
+    if (id && (source || measurement || (floor && action.mode === 'edit' && floor.metersPerUnit !== (scale?.metersPerUnit ?? null)))) {
       const mapHash = floorMapHash(result.value, id);
+      const reference = result.value.draft.data.floors.find(f => f.id === id)?.scaleEvidenceRef ?? '';
       result = ok(updatePrivateFloor(result.value, id, previous => {
         const next = { ...previous };
         if (source) next.plan = source;
         if (measurement && mapHash) {
-          next.calibration = { ...measurement, mapHash };
-        } else if (action.mode === 'edit' && (floor?.metersPerUnit !== (scale?.metersPerUnit ?? null) ||
-          floor?.scaleEvidenceRef !== (scale?.evidence ?? null))) delete next.calibration;
+          // 기준점 계산은 이번 축척 설정 기록 참조와 묶어 둡니다(calibratedHere 비교).
+          next.calibration = { ...measurement, reference, mapHash };
+        } else if (action.mode === 'edit' && floor?.metersPerUnit !== (scale?.metersPerUnit ?? null)) delete next.calibration;
         return next;
       }));
     }
@@ -91,6 +91,6 @@ export function LiveFloorDialog({ ws, action, onClose, onFloorChange, apply, ass
     sourceName: plan?.name ?? '', ...(plan ? { source: plan } : {}),
     ...(floor.viewBox ? { viewBox: floor.viewBox } : {}), ...(mapUrl ? { mapUrl } : {}),
     ...(calibratedHere ? { calibration } : {}),
-    scale: floor.metersPerUnit === null ? null : { metersPerUnit: floor.metersPerUnit, evidence: floor.scaleEvidenceRef ?? '' },
+    scale: floor.metersPerUnit === null ? null : { metersPerUnit: floor.metersPerUnit },
   } } : {})} onCancel={onClose} onSubmit={submit} />;
 }

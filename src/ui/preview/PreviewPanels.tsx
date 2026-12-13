@@ -122,6 +122,7 @@ function StepCard(p: { step: PreviewStep; active: boolean; photoUrls: ReadonlyMa
         </span>
       </button>
       {step.incomplete.length > 0 && <p className="warn-text">미완성 시안: {step.incomplete.join(', ')} 없음 (성공 단계로 보지 않음)</p>}
+      {step.textOnly && <p className="small muted">사진 없음 · 글 안내 단계(선택 항목)</p>}
       {g.photo && url && (
         <div className="photo-frame">
           <img src={url} alt={g.photo.alt.ko} onError={() => setFailed(true)} onLoad={() => setFailed(false)} />

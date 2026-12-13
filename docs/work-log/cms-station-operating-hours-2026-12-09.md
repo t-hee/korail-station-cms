@@ -15,13 +15,13 @@ Vitest 133개, 일반 Playwright 20개, 릴리스 콘솔 1개, CMS 실제 Export
 
 ## 등록판
 
-영구 작업 경로는 `/Users/taehee/korail-station-cms-final`입니다. 기존 등록 주소와 같은 브라우저 프로필을 사용합니다.
+영구 작업 경로는 `<로컬 경로>/korail-station-cms-final`입니다. 기존 등록 주소와 같은 브라우저 프로필을 사용합니다.
 
 ```bash
-cd /Users/taehee/korail-station-cms-final
+cd <로컬 경로>/korail-station-cms-final
 npm run dev -- --host 127.0.0.1 --port 49181 --strictPort
 ```
 
-전환 전 관리자가 마지막 편집을 저장한 뒤 새 대전역 ZIP을 내보냈음을 확인했습니다. ZIP의 압축 무결성, 역사 ID·revision·계약 버전, 자산의 길이와 해시를 확인했습니다. 이전 등록판은 `/Users/taehee/korail-station-cms-release`의 `eb24633`에 보존합니다. 롤백은 현재 서버만 종료하고 이전 worktree에서 같은 명령과 포트로 다시 실행하는 방식입니다. 브라우저 저장소는 유지합니다.
+전환 전 관리자가 마지막 편집을 저장한 뒤 새 대전역 ZIP을 내보냈음을 확인했습니다. ZIP의 압축 무결성, 역사 ID·revision·계약 버전, 자산의 길이와 해시를 확인했습니다. 이전 등록판은 `<로컬 경로>/korail-station-cms-release`의 `eb24633`에 보존합니다. 롤백은 현재 서버만 종료하고 이전 worktree에서 같은 명령과 포트로 다시 실행하는 방식입니다. 브라우저 저장소는 유지합니다.
 
 공개 게시 전 실제 운영시간의 정확성과 자료별 승인, 통행 정보를 확인해야 합니다. 실제 Access·R2·공개 조회 및 현장 동선 검증은 기존 배포 검증 범위에 남아 있습니다.

@@ -109,6 +109,8 @@ export async function importStationZip(zip: Uint8Array, opts: { parser?: DOMPars
   }
   if (problems.length) return { ok: false, problems: [...new Set(problems)] };
 
+  // ZIP(계약 v1.1 폐쇄 스키마)에는 발급 기록(issuedMax)을 담을 자리가 없어 지금 있는 ID에서 다시 계산합니다.
+  // 같은 역의 기존 작업공간이 이 브라우저에 있으면 가져오기 확정 때 keepIssuedNumbers로 기존 기록을 이어받습니다.
   const meta: EditorMeta = emptyMeta();
   const bump = (kind: ObjectIdKind, ids: readonly string[]) => {
     for (const id of ids) meta.issuedMax[kind] = Math.max(meta.issuedMax[kind], objectIdNumber(id) ?? 0);
@@ -123,6 +125,18 @@ export async function importStationZip(zip: Uint8Array, opts: { parser?: DOMPars
     ws: { draft: d, files: blobs, meta },
     summary: { stationId: d.data.station.id, floors: d.data.floors.length, nodes: d.data.nodes.length, edges: d.data.edges.length, assets: d.data.assets.length },
   };
+}
+
+/**
+ * 같은 역의 기존 작업공간을 가져온 ZIP으로 바꿀 때, 지금까지 발급한 최대 번호를 종류별로 이어받습니다.
+ * 기존 ID는 바꾸지 않고, 이 브라우저에서 지운 ID 번호가 다음 발급에서 다시 쓰이는 일만 막습니다.
+ * 다른 브라우저의 발급 기록은 ZIP에 없으므로 알 수 없습니다(구조상 한계, 작업 기록에 남김).
+ */
+export function keepIssuedNumbers(incoming: StationWorkspace, previous?: StationWorkspace): StationWorkspace {
+  if (!previous || previous.draft.data.station.id !== incoming.draft.data.station.id) return incoming;
+  const issuedMax = { ...incoming.meta.issuedMax };
+  for (const kind of Object.keys(issuedMax) as ObjectIdKind[]) issuedMax[kind] = Math.max(issuedMax[kind], previous.meta.issuedMax[kind] ?? 0);
+  return { ...incoming, meta: { ...incoming.meta, issuedMax } };
 }
 
 // ───────────────────────── 최소 구조 검사 ─────────────────────────

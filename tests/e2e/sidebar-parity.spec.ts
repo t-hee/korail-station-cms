@@ -78,9 +78,18 @@ test('빈 하위 목록, 교통수단 유형, 메뉴 선택·이름 변경·순�
   await expect(exit.locator('.category-item__name')).toHaveText('합성 출입구');
 
   await facilities.getByRole('button', { name: '편의시설 분류', exact: true }).click();
+  // 4단계: 편의시설은 종류를 고르면 모바일 고정 slug로 만들고, 이미 있는 종류(dining·luggage-lockers)는 목록에 없습니다.
   await facilities.getByRole('button', { name: '추가', exact: true }).click();
-  await facilities.getByRole('textbox', { name: '새 분류 이름' }).fill('합성 임시 분류');
-  await facilities.getByRole('textbox', { name: '새 분류 이름' }).press('Enter');
+  const facilityTypes = page.getByRole('menu', { name: '어떤 편의시설인가요?' });
+  await expect(facilityTypes.getByRole('menuitem')).toHaveCount(9);
+  await expect(facilityTypes.getByRole('menuitem', { name: /^식당/ })).toHaveCount(0);
+  await facilityTypes.getByRole('menuitem', { name: /^카페/ }).click();
+  const facilityName = facilities.getByRole('textbox', { name: '새 분류 이름' });
+  await expect(facilityName).toHaveValue('카페');
+  await facilityName.fill('합성 임시 분류');
+  await facilityName.press('Enter');
+  await expect(page.getByRole('heading', { name: /합성 임시 분류/ })).toBeVisible();
+  await expect(page.getByText('cafe', { exact: true }).first()).toBeVisible();
   await facilities.getByRole('button', { name: '합성 임시 분류 0', exact: true }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: '삭제' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '삭제', exact: true }).click();
@@ -96,7 +105,7 @@ test('빈 하위 목록, 교통수단 유형, 메뉴 선택·이름 변경·순�
   expect(bus.legacyMobileDestinationId).toBeNull();
   expect(bus.target).toEqual({ kind: 'destinations', destinationIds: [] });
   expect(bus.order).toBeLessThan(backup.data.navigationEntries.find(entry => entry.id === 'city-bus')!.order);
-  expect(backup.data.navigationEntries.some(entry => entry.name.ko === '합성 임시 분류')).toBe(false);
+  expect(backup.data.navigationEntries.some(entry => entry.name.ko === '합성 임시 분류' || entry.id === 'cafe')).toBe(false);
   expect(backup.data.destinations).toHaveLength(4);
 
   await expect(page.getByRole('banner').getByRole('status')).toContainText('이 브라우저에 저장됨');

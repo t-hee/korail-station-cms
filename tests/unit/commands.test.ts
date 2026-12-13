@@ -24,7 +24,7 @@ function must<T>(r: CommandResult<T>): T {
 }
 
 const MPU = 0.133;
-const EVIDENCE = 'A2103034-007 지상3층 평면도 대조';
+const EVIDENCE = 'SYNTHETIC-SCALE-EVIDENCE-001';
 
 function djn3F(): StationWorkspace {
   const ws = must(createStation('DJN', { ko: '대전역', en: 'Daejeon Station' }));
@@ -126,7 +126,13 @@ describe('지점·구간 편집', () => {
   it('축척을 등록하면 거리가 scaledMap으로 자동 계산되고 근거가 붙는다', () => {
     const { ws, a, b } = twoNodes();
     let w = must(addEdge(ws, a, b, { kind: 'walkway', withReverse: true })).ws;
-    expect(setFloorScale(w, 'DJN-F003', MPU, null).ok).toBe(false);
+    // 4단계: 근거 코드 없이 축척만 넣으면 축척 설정 행위의 내부 기록 참조가 붙습니다.
+    const auto = must(setFloorScale(w, 'DJN-F003', MPU, null, new Date('2026-12-12T00:00:00Z')));
+    const ref = auto.draft.data.floors[0]!.scaleEvidenceRef;
+    expect(ref).toMatch(/^cms-input\.scale\.DJN-F003\.r\d+\.20261212T000000Z$/);
+    for (const e of auto.draft.data.edges) expect(e.distanceMeters).toEqual({ value: 39.9, source: 'scaledMap', evidenceRef: ref });
+    // 같은 축척을 다시 저장하면 참조를 새로 만들지 않습니다.
+    expect(setFloorScale(auto, 'DJN-F003', MPU, null, new Date('2026-12-13T00:00:00Z'))).toMatchObject({ ok: true, value: auto });
     w = must(setFloorScale(w, 'DJN-F003', MPU, EVIDENCE));
     for (const e of w.draft.data.edges) {
       expect(e.distanceMeters).toEqual({ value: 39.9, source: 'scaledMap', evidenceRef: EVIDENCE });

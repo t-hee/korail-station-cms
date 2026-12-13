@@ -45,7 +45,7 @@ IndexedDB 레코드의 관리자 메타데이터에 선택 필드를 확장했�
 
 ## 검토 캡처 및 배포 전 확인
 
-대조 캡처는 `/private/tmp/cms-final-figma-evidence/index.html`과 `side-by-side/`에 있다. 검토판에서 합성 역사와 원본을 사용해 등록·교체·축척·지도 표시를 확인한다. 실제 등록에 쓰는 브라우저 프로필 또는 Production origin에서는 승인 전 검토 작업을 진행하지 않는다.
+대조 캡처는 `<임시 경로>/cms-final-figma-evidence/index.html`과 `side-by-side/`에 있다. 검토판에서 합성 역사와 원본을 사용해 등록·교체·축척·지도 표시를 확인한다. 실제 등록에 쓰는 브라우저 프로필 또는 Production origin에서는 승인 전 검토 작업을 진행하지 않는다.
 
 - 타입 검사, ESLint, Vitest 140개, Playwright 일반 25개와 릴리스 1개를 통과했다. 일반 검사는 PDF 등록·이미지 교체·조회, 다른 브라우저의 ZIP 복원, 크기별 기본 레이아웃, 좌측 메뉴 CRUD·정렬, 지도 표시 이동·좌표 보존·승인 초기화, 시설·교통·출입구 기록 및 합성 클라우드 충돌을 포함한다. 기존 지도 기반 9m는 18m로 갱신되고 실측 8m는 그대로였다.
 - 계약 무결성 검사, v1.1 Git tree 바이트 비교, Production 옵션 빌드 및 라우팅 파일 비교와 호환 날짜 `2026-10-01`·`nodejs_compat`의 로컬 Pages Functions 컴파일을 통과했다. Vite의 큰 번들 경고가 남았다. 모바일 Exporter는 현재 CMS가 생성한 ZIP의 경로 8개를 검증하고 QR 영문 설명·사진·방향성 구간 누락의 세 가지 차단을 확인했다.

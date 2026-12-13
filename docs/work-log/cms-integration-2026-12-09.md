@@ -4,7 +4,7 @@
 
 ## 1. 범위와 Git 기준
 
-별도 worktree `/private/tmp/korail-cms-integration-20261209`의 `feat/cms-integration`에서 작업했습니다. CMS의 기존 체크아웃과 모바일 저장소를 편집하지 않았습니다.
+별도 worktree `<임시 경로>/korail-cms-integration-20261209`의 `feat/cms-integration`에서 작업했습니다. CMS의 기존 체크아웃과 모바일 저장소를 편집하지 않았습니다.
 
 | 참조 | SHA |
 |---|---|
@@ -27,7 +27,7 @@ Gate 1과 Gate 2는 로컬 브라우저 검증을 통과했습니다. 실제 자
 ## 2. 데이터 등록 시작
 
 ```sh
-cd /private/tmp/korail-cms-integration-20261209
+cd <임시 경로>/korail-cms-integration-20261209
 npm run dev -- --host 127.0.0.1 --port 49181 --strictPort
 ```
 

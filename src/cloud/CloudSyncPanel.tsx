@@ -13,7 +13,7 @@ const messages = {
   loading: '서버 저장 상태를 확인하는 중입니다.',
   ready: '서버 상태를 확인했습니다. 클라우드 저장은 직접 실행합니다.',
   saving: '파일과 초안을 저장하는 중입니다.',
-  saved: '클라우드에 저장했습니다. 운영 게시 미승인입니다.',
+  saved: '클라우드에 저장했습니다. 아직 공개되지 않았습니다.',
   conflict: '다른 편집자가 먼저 저장했습니다. 로컬 ZIP을 보존하고 최신 서버 ZIP과 비교하세요.',
   rights: '새 사진·지도의 사용 권한 승인이 필요해 업로드를 차단했습니다. 로컬 데이터와 이전 서버 버전은 유지됩니다. 실제 자료를 합성 자료로 자동 변경하지 않습니다.',
   timeout: '클라우드 요청 시간이 초과되었습니다. 현재 서버 revision을 다시 확인하세요.',
@@ -23,7 +23,7 @@ const messages = {
   authentication: 'Cloudflare Access 로그인 또는 이 역사에 대한 관리자 권한을 확인하세요.',
   requesting: '게시 검사를 요청하는 중입니다.',
   blocked: '게시 필수 조건을 충족하지 못했습니다. 저장된 초안은 유지됩니다.',
-  requested: '게시 담당자의 별도 승인을 기다립니다.',
+  requested: '게시 권한이 있는 관리자에게 게시 검토를 요청했습니다.',
   downloading: '서버 ZIP을 내려받아 구조와 자산을 검사하는 중입니다.',
 } as const;
 type CloudStatus = keyof typeof messages;
@@ -54,11 +54,11 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
 
   useEffect(() => {
     const request = (generation.current = {});
-    if (origin) void Promise.resolve().then(() => createStationCloudClient(origin, undefined, pilot).current(station)).then(value => {
+    if (origin) void Promise.resolve().then(() => createStationCloudClient(origin, undefined, pilot, release).current(station)).then(value => {
       if (request === generation.current) { setSaved(value); setStatus('ready'); }
     }).catch(error => { if (request === generation.current) setStatus(errorStatus(error)); });
     return () => { generation.current = {}; };
-  }, [origin, station, pilot]);
+  }, [origin, station, pilot, release]);
 
   async function refresh() {
     if (!origin) return;
@@ -69,7 +69,7 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     setAcknowledged(null);
     setDownloaded(null);
     try {
-      const value = await createStationCloudClient(origin, undefined, pilot).current(station);
+      const value = await createStationCloudClient(origin, undefined, pilot, release).current(station);
       if (request === generation.current) { setSaved(value); setStatus('ready'); }
     } catch (error) { if (request === generation.current) setStatus(errorStatus(error)); }
   }
@@ -80,7 +80,7 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     const revision = saved.revision;
     setStatus('downloading');
     try {
-      const bytes = await createStationCloudClient(origin, undefined, pilot).downloadDraft(station, revision);
+      const bytes = await createStationCloudClient(origin, undefined, pilot, release).downloadDraft(station, revision);
       const inspected = await importStationZip(bytes, { parser: new DOMParser(), decode: browserDecode });
       if (!inspected.ok || inspected.summary.stationId !== station) throw Error('invalid-cloud-archive');
       if (request !== generation.current) return;
@@ -99,7 +99,7 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     const request = (generation.current = {});
     setStatus('saving');
     try {
-      const result = await createStationCloudClient(origin, undefined, pilot).save(captured, saved?.revision ?? null);
+      const result = await createStationCloudClient(origin, undefined, pilot, release).save(captured, saved?.revision ?? null);
       if (request !== generation.current) return;
       setSaved(result);
       setSavedWorkspace(captured);
@@ -122,7 +122,7 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     setStatus('requesting');
     const request = (generation.current = {});
     try {
-      const result = await createStationCloudClient(origin, undefined, pilot).requestPublication(station, saved.revision);
+      const result = await createStationCloudClient(origin, undefined, pilot, release).requestPublication(station, saved.revision);
       if (request === generation.current) setStatus(result.status === 'blocked' ? 'blocked' : 'requested');
     } catch (error) { if (request === generation.current) setStatus(errorStatus(error)); }
   }
@@ -146,10 +146,12 @@ export function CloudSyncPanel({ workspace, pilot = false }: { workspace: Statio
     </label>}
     <button type="button" onClick={() => void save()} disabled={!origin || busy || !savable}>클라우드에 저장</button>
     <button type="button" onClick={() => void publication()} disabled={!origin || !saved || busy || savedWorkspace !== workspace || !savable}>게시 검토 요청</button>
-    <p className="small">운영 게시에는 게시 담당자와 서버 검증·운영 승인이 필요합니다.</p>
+    <p className="small">게시는 게시 권한이 있는 관리자가 자동 검사 결과를 보고 최종 확인 한 번으로 합니다.</p>
   </section>
-  {release && origin && station !== 'TEST' && <ReleaseConsole station={station} origin={origin} pilot={pilot} />}
-  {release && !pilot && djnPilotEnabled && station === 'DJN' &&
-    <PilotWorkspace workspace={workspace} renderCloud={candidate => <CloudSyncPanel workspace={candidate} pilot />} />}
+  {release && origin && !pilot && station !== 'TEST' && <ReleaseConsole station={station} origin={origin} />}
+  {release && origin && !pilot && djnPilotEnabled && station === 'DJN' && <>
+    <ReleaseConsole station={station} origin={origin} pilot />
+    <PilotWorkspace workspace={workspace} renderCloud={candidate => <CloudSyncPanel workspace={candidate} pilot />} />
+  </>}
   </>;
 }

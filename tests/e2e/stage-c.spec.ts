@@ -43,7 +43,9 @@ test('사진 연결·화살표·교체·지점에서 방향별 사진, 새로고
 
   const panel = page.getByLabel('구간 사진');
   await expect(panel).toContainText('사진 없음');
-  await expect(page.getByLabel('구간 편집')).toContainText('미완성: 사진');
+  // 4단계: 사진은 선택 항목이라 미완성 사유가 아니며, 비어 있는 안내 문구만 미완성으로 표시합니다.
+  await expect(page.getByLabel('구간 편집')).toContainText('미완성: 안내 문구(한영)');
+  await expect(page.getByLabel('구간 편집').locator('.missing')).not.toContainText('사진');
 
   // 확장자와 실제 형식이 다르면 거부
   await panel.locator('input[type="file"]').setInputFiles(wrongExt);

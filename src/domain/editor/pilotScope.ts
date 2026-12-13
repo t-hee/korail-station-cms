@@ -3,7 +3,7 @@ import { fail, ok, type CommandResult } from './state';
 import { deleteDestination, deleteEdge, deleteNavigationEntry, deleteNode, deleteQr, saveDestinationMenu, nodeReferences, setFloorScale, setSurveyDistance } from './commands';
 import { dropOrphanAssets } from './assets';
 import { bumpRevision } from '../revision';
-import { recordReview, referenceCode, reviewRows } from './reviews';
+import { referenceCode } from './reviews';
 
 export type PilotScope = { qrIds: string[]; destinationIds: string[]; edgeIds: string[] };
 
@@ -53,26 +53,3 @@ export function pilotScope(source: StationWorkspace, selected: PilotScope): Comm
   return ok({ ...ws, files, draft: { ...ws.draft, revision: bumpRevision(ws.draft.revision), data: dropOrphanAssets(scoped, files, scoped.assets.map(a => a.id)) } });
 }
 
-/** 사용자가 각 행을 확인한 현재 시험 사본에만 실제 증빙을 적용합니다. */
-export function reviewPilotScope(ws: StationWorkspace, keys: ReadonlySet<string>, evidence: {
-  reference: string; verifiedAt: string; mediaApproval: string; mediaHashes: ReadonlyMap<string, string>;
-}): CommandResult {
-  if (ws.draft.data.station.id !== 'DJN' || keys.size === 0) return fail('실제로 확인한 행을 선택하세요.');
-  let next = ws;
-  const rows = new Map(reviewRows(ws).map(row => [row.key, row.row]));
-  for (const key of keys) {
-    const row = rows.get(key);
-    if (!row) return fail('대상이 변경되었습니다. 시험 사본을 다시 준비하세요.');
-    const media = 'contentHash' in row && row.usageApproval.status !== 'approved';
-    if (media && (evidence.mediaHashes.get(key) !== row.contentHash || !evidence.mediaApproval.trim())) {
-      return fail('신규 사진의 현재 해시와 실제 사용 승인 근거를 확인하세요.');
-    }
-    const applied = recordReview(next, key, row.revision, {
-      reference: evidence.reference, verifiedAt: evidence.verifiedAt, eligible: true,
-      mediaApproval: media ? evidence.mediaApproval : null,
-    });
-    if (!applied.ok) return applied;
-    next = applied.value;
-  }
-  return ok(next);
-}

@@ -68,7 +68,12 @@ describe('공용 작업공간 등록 명령', () => {
     expect(edge).toMatchObject({ geometry: [], distanceMeters: null, reverseEdgeId: null });
     expect(edgeDone(edge!)).toBe(false);
     expect(setSurveyDistance(first, edge!.id, 1.0005, '합성 근거').ok).toBe(false);
-    expect(setSurveyDistance(first, edge!.id, 12, '').ok).toBe(false);
+    // 4단계: 근거 코드 없이 m 값만 넣으면 입력 행위의 내부 기록 참조가 붙고, 같은 값을 다시 넣으면 그대로 둡니다.
+    const auto = value(setSurveyDistance(first, edge!.id, 12, '', new Date('2026-12-12T01:02:03Z')));
+    expect(auto.draft.data.edges[0]!.distanceMeters).toEqual({ source: 'survey', value: 12,
+      evidenceRef: expect.stringMatching(/^cms-input\.distance\.QA-E001\.r\d+\.20261212T010203Z$/) as unknown as string });
+    expect(setSurveyDistance(auto, edge!.id, 12, undefined, new Date('2026-12-13T00:00:00Z'))).toMatchObject({ ok: true, value: auto });
+    expect(setSurveyDistance(first, edge!.id, 0, '').ok).toBe(false);
     const measured = value(setSurveyDistance(first, edge!.id, 8.123, '합성 근거'));
     expect(measured.draft.data.edges[0]!.distanceMeters).toEqual({ source: 'survey', value: 8.123, evidenceRef: '합성 근거' });
     const both = value(addEdge(measured, endId, startId, { kind: 'stairs', withReverse: false })).ws;

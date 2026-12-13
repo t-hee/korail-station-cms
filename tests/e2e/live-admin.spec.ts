@@ -132,7 +132,8 @@ test('신규 관리자 화면에서 지도와 단방향 안내·QR·목적지를
   const info = page.getByRole('dialog', { name: '층 정보 수정' });
   await info.getByLabel('이름 한국어').fill('합성 출발층');
   await info.getByLabel('지도 1단위 = ? m').fill('0.25');
-  await info.getByLabel('축척 근거').fill('합성 검증 근거');
+  // 4단계: 축척 근거 코드는 받지 않고, 저장하면 축척 설정 행위의 기록 참조가 붙습니다.
+  await expect(info.getByLabel('축척 근거')).toHaveCount(0);
   await info.getByRole('button', { name: '저장', exact: true }).click();
   await expect(info).toHaveCount(0);
 
@@ -184,16 +185,17 @@ test('신규 관리자 화면에서 지도와 단방향 안내·QR·목적지를
   await inspector.getByRole('button', { name: '화살표 넣기' }).click();
   await inspector.locator('.photo-frame').click();
   await expect(inspector.locator('.photo-arrow')).toBeVisible();
+  // 4단계: 직접 입력은 안내 문구 한·영뿐이며 제목·촬영 요구·랜드마크 입력란은 없습니다.
+  for (const name of ['안내 제목 한국어', '안내 제목 영어', '촬영 요구']) await expect(inspector.getByLabel(name, { exact: true })).toHaveCount(0);
+  await expect(inspector.getByRole('group', { name: '랜드마크 (선택)' })).toHaveCount(0);
+  for (const [name, value] of Object.entries({ '안내 문구 한국어': '합성 안내', '안내 문구 영어': 'Synthetic instruction' })) {
+    await commitText(inspector.getByLabel(name, { exact: true }), value);
+  }
   const alt = inspector.getByRole('group', { name: '사진 설명(대체텍스트)' });
+  await expect(alt.getByLabel('한국어')).toHaveValue('합성 안내');
+  await expect(alt.getByLabel('English')).toHaveValue('Synthetic instruction');
   await commitText(alt.getByLabel('한국어'), '합성 사진');
   await commitText(alt.getByLabel('English'), 'Synthetic photo');
-  for (const [name, value] of Object.entries({
-    '안내 제목 한국어': '합성 제목', '안내 제목 영어': 'Synthetic title', '촬영 요구': '합성 자료 검사',
-    '안내 문구 한국어': '합성 안내', '안내 문구 영어': 'Synthetic instruction',
-  })) await commitText(inspector.getByLabel(name, { exact: true }), value);
-  const landmark = inspector.getByRole('group', { name: '랜드마크 (선택)' });
-  await commitText(landmark.getByLabel('한국어'), '합성 현장 표지');
-  await commitText(landmark.getByLabel('English'), 'Synthetic sign');
   await expect(inspector).not.toContainText('미입력');
 
   await page.getByRole('group', { name: '층 목록' }).getByRole('button', { name: '합성 2층 SYNQA-F002', exact: true }).click();
@@ -209,7 +211,7 @@ test('신규 관리자 화면에서 지도와 단방향 안내·QR·목적지를
   await page.getByRole('button', { name: /SYNQA-E002/ }).click();
   const distance = inspector.getByRole('form', { name: '구간 실측 거리' });
   await distance.getByLabel('실측 거리(m)').fill('8.123');
-  await distance.getByLabel('실측 근거').fill('합성 층간 근거');
+  await expect(distance.getByLabel('실측 근거')).toHaveCount(0);
   await distance.getByRole('button', { name: '거리 적용' }).click();
 
   await page.getByRole('button', { name: '기본정보로 가기' }).click();
@@ -282,11 +284,15 @@ test('신규 관리자 화면에서 지도와 단방향 안내·QR·목적지를
   expect(draft.data.nodes[0]).toMatchObject({ point: { x: 42.13, y: 55 }, roles: ['qr', 'landmark'] });
   expect(draft.data.edges).toHaveLength(2);
   expect(draft.data.edges[0]).toMatchObject({ reverseEdgeId: null, guide: {
-    landmark: { ko: '합성 현장 표지', en: 'Synthetic sign' },
-    title: { ko: '합성 제목', en: 'Synthetic title' }, instruction: { ko: '합성 안내', en: 'Synthetic instruction' },
+    landmark: null, requiredPhoto: '합성 안내',
+    title: { ko: '합성 안내', en: 'Synthetic instruction' }, instruction: { ko: '합성 안내', en: 'Synthetic instruction' },
+    photo: { alt: { ko: '합성 사진', en: 'Synthetic photo' } },
     arrow: { photoRevision: draft.data.edges[0]!.guide.photo!.assetRevision },
   } });
-  expect(draft.data.edges[1]).toMatchObject({ kind: 'stairs', geometry: [], reverseEdgeId: null, distanceMeters: { value: 8.123, source: 'survey' } });
+  expect(draft.data.edges[1]).toMatchObject({ kind: 'stairs', geometry: [], reverseEdgeId: null,
+    distanceMeters: { value: 8.123, source: 'survey', evidenceRef: expect.stringMatching(/^cms-input\.distance\.SYNQA-E002\./) } });
+  // 축척을 넣은 뒤 지도 SVG를 교체했으므로 기존 안전 처리대로 축척과 기록 참조가 함께 비워집니다(replaceFloorMap).
+  expect(draft.data.floors[0]).toMatchObject({ metersPerUnit: null, scaleEvidenceRef: null });
   expect(draft.data.navigationEntries[0]?.target).toEqual({ kind: 'destinations', destinationIds: ['SYNQA-D001'] });
   expect(Object.keys(files)).toHaveLength(4);
 

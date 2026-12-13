@@ -11,32 +11,6 @@ export function utc(value: unknown): value is string {
   return Number.isFinite(time.getTime()) && time.toISOString() === value;
 }
 
-export function publicReferencesOnly(data: Dataset): boolean {
-  const rows = [data.station, ...data.floors, ...data.nodes, ...data.edges, ...data.destinations, ...data.qrLocations, ...data.assets,
-    ...data.edges.map(e => e.guide), ...data.edges.flatMap(e => e.guide.direction ? [e.guide.direction] : [])];
-  return rows.every(r => r.verification.status === 'verified' && opaqueReference(r.verification.evidence.reference))
-    && data.assets.every(a => a.usageApproval.status === 'approved' && opaqueReference(a.usageApproval.evidenceRef))
-    && data.floors.every(f => f.scaleEvidenceRef === null || opaqueReference(f.scaleEvidenceRef))
-    && data.edges.every(e => [e.distanceMeters, e.estimatedSeconds].every(value =>
-      !value || value.evidenceRef === null || opaqueReference(value.evidenceRef)));
-}
-
-export function mediaAttestation(input: Record<string, unknown>, data: Dataset, now: string) {
-  const { authorityRef, approvalRef, validFrom, validUntil, browserDecoded, publicContentReviewed } = input;
-  if (!opaqueReference(authorityRef) || !opaqueReference(approvalRef) || !utc(validFrom) || !utc(validUntil) ||
-    validFrom > now || now >= validUntil || browserDecoded !== true || publicContentReviewed !== true) return null;
-  if (!data.assets.length || !publicReferencesOnly(data) || data.assets.some(a => a.source === 'synthetic')) return null;
-  return { authorityRef, approvalRef, validFrom, validUntil, browserDecoded, publicContentReviewed,
-    assets: data.assets.map(a => ({ id: a.id, revision: a.revision, contentHash: a.contentHash, approval: a.usageApproval })) };
-}
-
-export function validMediaWindow(value: unknown, revision: string, now: string): boolean {
-  if (!record(value)) return false;
-  const { validFrom, validUntil, authorityRef, approvalRef } = value;
-  return value.revision === revision && value.browserDecoded === true && value.publicContentReviewed === true &&
-    opaqueReference(authorityRef) && opaqueReference(approvalRef) && utc(validFrom) && utc(validUntil) && validFrom <= now && now < validUntil;
-}
-
 export function controlAttestation(input: Record<string, unknown>, data: Dataset, now: string, maxMinutes: number) {
   const { observedAt, validUntil, evidenceRef, edges } = input;
   if (!opaqueReference(evidenceRef) || !utc(observedAt) || !utc(validUntil) ||
@@ -57,12 +31,25 @@ function withinWindow(observedAt: string, validUntil: string, now: string, maxMi
 }
 
 export function controlStatus(value: unknown, revision: string, now: string, maxMinutes: number) {
+  if (record(value) && Object.hasOwn(value, 'unknownEdgeIds')) return pilotControlStatus(value, revision);
   if (record(value) && value.revision === revision && opaqueReference(value.evidenceRef) && utc(value.observedAt) &&
     utc(value.validUntil) && withinWindow(value.observedAt, value.validUntil, now, maxMinutes) &&
     Number.isSafeInteger(value.edgeCount) && Number(value.edgeCount) > 0 &&
     Array.isArray(value.closedEdgeIds) && value.closedEdgeIds.every(id => typeof id === 'string') &&
     value.closedEdgeIds.length <= Number(value.edgeCount) && new Set(value.closedEdgeIds).size === value.closedEdgeIds.length) {
     return { status: 'fresh' as const, closedEdgeIds: value.closedEdgeIds as string[] };
+  }
+  return { status: 'unavailable' as const };
+}
+
+// 기존 운영 기록의 폐쇄 목록은 담당자가 상태를 바꿀 때까지 유지합니다.
+export function pilotControlStatus(value: unknown, revision: string) {
+  if (record(value) && value.revoked !== true && value.revision === revision &&
+    Number.isSafeInteger(value.edgeCount) && Number(value.edgeCount) > 0 && Array.isArray(value.closedEdgeIds) &&
+    (!Object.hasOwn(value, 'unknownEdgeIds') || Array.isArray(value.unknownEdgeIds))) {
+    const blocked = [...value.closedEdgeIds, ...(Array.isArray(value.unknownEdgeIds) ? value.unknownEdgeIds : [])];
+    if (blocked.every(id => typeof id === 'string') && blocked.length <= Number(value.edgeCount) &&
+      new Set(blocked).size === blocked.length) return { status: 'fresh' as const, closedEdgeIds: blocked as string[] };
   }
   return { status: 'unavailable' as const };
 }

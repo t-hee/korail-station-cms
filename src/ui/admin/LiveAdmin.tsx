@@ -1,13 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { deleteNavigationEntry, renameNavigationEntry, reorderNavigationEntries, updateStation } from '../../domain/editor/commands';
 import type { CommandResult, StationWorkspace } from '../../domain/editor/state';
 import { draftProblems } from '../../exchange/stationZip';
 import { asciiCompare } from '../../lib/ascii';
 import type { SaveStatus } from '../workspace/usePersistence';
+import { readWorkState, writeWorkState, type WorkState } from '../workspace/workState';
 import { NavItem, PageTitle, SubNav, TopBar } from './components/Navigation';
 import { CategoryNavigation } from './components/CategoryNavigation';
 import { Button } from './components/Button';
-import { RecordReviews } from './RecordReviews';
 import { confirmFloorDeletion, LiveFloorDialog, LiveFloors, type FloorAction, type FloorDialog } from './LiveFloors';
 import { LiveMap } from './LiveMap';
 import { createSidebarMenu, LiveMenuList, stationMenuGroups, stationMenus, type StationMenuGroup } from './LiveMenuList';
@@ -52,10 +52,25 @@ interface Props {
   assetUrls: ReadonlyMap<string, string>;
 }
 
+const PANELS: readonly string[] = ['home', 'floors', 'map', 'route', 'qr', 'backup', 'allRecords', ...stationMenuGroups.map(g => g.id)];
+
+/** 새로고침·재접속 뒤 처음 열 때만 이 역의 마지막 작업 위치를 되살립니다. 없는 메뉴·층·구간은 무시합니다. */
+function restoredWork(ws: StationWorkspace) {
+  const data = ws.draft.data;
+  const saved = data.station.id === 'TEST' ? null : readWorkState(data.station.id);
+  const panel = saved && PANELS.includes(saved.panel) ? saved.panel as Panel : 'home';
+  const group = stationMenuGroups.find(g => g.id === panel)?.id;
+  const menu = group && saved?.menu?.group === group && data.navigationEntries.some(e => e.id === saved.menu?.id) ? saved.menu.id : null;
+  const floorId = saved?.floorId && data.floors.some(f => f.id === saved.floorId) ? saved.floorId : null;
+  return { panel, group, menu, floorId, route: saved?.route ?? null };
+}
+
 export function LiveAdmin(p: Props) {
-  const [panel, setPanel] = useState<Panel>('home');
-  const [openMenus, setOpenMenus] = useState<ReadonlySet<StationMenuGroup>>(new Set());
-  const [menuSelection, setMenuSelection] = useState<string | null>(null);
+  const [restored] = useState(() => restoredWork(p.ws));
+  const [panel, setPanel] = useState<Panel>(restored.panel);
+  const [openMenus, setOpenMenus] = useState<ReadonlySet<StationMenuGroup>>(new Set(restored.group ? [restored.group] : []));
+  const [menuSelection, setMenuSelection] = useState<string | null>(restored.menu);
+  const [routeSelection, setRouteSelection] = useState<WorkState['route']>(restored.route);
   const [facilityFocus, setFacilityFocus] = useState<string | null>(null);
   const [floorDialog, setFloorDialog] = useState<FloorDialog | null>(null);
   const { ws } = p;
@@ -76,6 +91,16 @@ export function LiveAdmin(p: Props) {
   const canvas = Boolean(floor && (view === 'map' || (view === 'route' && p.mapUrl)));
   const group = stationMenuGroups.find(item => view === item.id);
   const entries = group ? stationMenus(data, group.id) : [];
+  const { onFloorChange, floorId: currentFloorId } = p;
+  useEffect(() => {
+    if (restored.floorId && restored.floorId !== currentFloorId) onFloorChange(restored.floorId);
+    // 처음 열 때 한 번만 마지막 층으로 돌아갑니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!liveStation) return;
+    writeWorkState(station.id, { panel: view, floorId: currentFloorId, menu: group && menuSelection ? { group: group.id, id: menuSelection } : null, route: routeSelection });
+  }, [liveStation, station.id, view, currentFloorId, group, menuSelection, routeSelection]);
   const draft = <p className="live-draft" data-testid="live-draft">초안 · 운영 미승인{liveStation && ` · ${station.id} · 계약 ${ws.draft.schemaVersion} · ${ws.draft.revision}`}</p>;
 
   function navigate(to: Panel) {
@@ -193,6 +218,7 @@ export function LiveAdmin(p: Props) {
         mapUrl={p.mapUrl} photoUrls={p.assetUrls} onFloorChange={p.onFloorChange}
         onAddFloor={addFloor}
         onFloorMenu={manageFloor}
+        selection={routeSelection} onSelectionChange={setRouteSelection}
         onNotice={p.onError} />
         : <div className="stack live-form live-controls"><p>길안내 편집에 사용할 층과 평면도를 먼저 등록하세요.</p>
           <button type="button" onClick={() => navigate('floors')}>층·지도 열기</button></div>)}
@@ -211,7 +237,6 @@ export function LiveAdmin(p: Props) {
         <div className="adm-main-head"><PageTitle title="백업·클라우드" /></div>
         <div className="live-columns live-backup live-controls">
         {p.exchange}
-        <RecordReviews key={station.id} ws={ws} apply={apply} />
         <section className="stack" aria-label="고급 편집">
           <h2>고급 편집</h2>
           <p>미연결 목적지와 분류 밖 메뉴를 전체 목록에서 확인할 수 있습니다.</p>

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import type { NavigationEntry } from '../../contract';
-import type { CommandResult, Data, StationWorkspace } from '../../domain/editor/state';
+import { fail, type CommandResult, type Data, type StationWorkspace } from '../../domain/editor/state';
 import { saveCategory, saveDestinationMenu } from '../../domain/editor/commands';
 import { asciiCompare } from '../../lib/ascii';
+import { facilityType } from '../../domain/facilityTypes';
 import { Button } from './components/Button';
 import { PageTitle } from './components/Navigation';
 import { Pagination, TableEmpty } from './components/Table';
@@ -14,7 +15,7 @@ import { PrivateExitSummary, PrivateFacilityDetails, PrivateTransportDetails } f
 export const stationMenuGroups = [
   { id: 'exits', label: '출입구', Icon: IconFlag, categoryId: 'exit', hint: '출입구 메뉴에는 station-exits 메뉴 ID 또는 기존 모바일 연결 ID를 사용합니다.' },
   { id: 'transport', label: '교통수단', Icon: IconRoute, categoryId: 'exit', hint: '교통수단 메뉴에는 기존 모바일 교통수단 ID(예: taxi, subway, parking)를 사용합니다.' },
-  { id: 'facilities', label: '편의시설 분류', Icon: IconStar, categoryId: 'facilities', hint: '모바일에 연결된 편의시설 유형은 dining, luggage-lockers 등 기존 메뉴 ID를 사용합니다.' },
+  { id: 'facilities', label: '편의시설 분류', Icon: IconStar, categoryId: 'facilities', hint: '모바일에 연결된 편의시설 유형은 dining, luggage-lockers 등 모바일 고정 메뉴 ID를 사용합니다. 왼쪽 + 추가에서 종류를 고르면 그 ID로 만들어집니다.' },
 ] as const;
 export type StationMenuGroup = typeof stationMenuGroups[number]['id'];
 
@@ -24,17 +25,26 @@ const busIds = new Set(['city-bus', 'intercity-bus', 'city-tour-bus', 'exit-city
 const groupCategoryNames = { exit: { ko: '나가는 곳', en: 'Exits and transport' }, facilities: { ko: '편의시설', en: 'Facilities' } };
 const pageSize = 10;
 
-/** 기존 모바일 연결 ID는 유지하고, CMS가 만든 분류에는 별도의 레코드 ID를 씁니다. */
-export function createSidebarMenu(ws: StationWorkspace, group: StationMenuGroup, name: string, type?: TransportType) {
+/**
+ * 기존 모바일 연결 ID는 유지하고, CMS가 만든 출입구·교통수단 분류에는 별도의 레코드 ID를 씁니다.
+ * 편의시설은 고른 종류의 모바일 고정 slug를 ID로 씁니다(managed-data-contract 8절). 같은 slug가 이미 있으면 만들지 않습니다.
+ */
+export function createSidebarMenu(ws: StationWorkspace, group: StationMenuGroup, name: string, type?: string) {
   const { categoryId } = stationMenuGroups.find(item => item.id === group)!;
+  const facility = group === 'facilities' ? facilityType(type) : null;
+  if (group === 'facilities' && !facility) return { result: fail('편의시설 종류를 고르세요.') };
+  if (facility && ws.draft.data.navigationEntries.some(entry => entry.id === facility.id)) {
+    return { result: fail(`${facility.ko}(${facility.id}) 메뉴가 이미 있습니다. 같은 종류의 지점은 그 메뉴에 연결하세요.`) };
+  }
   const category = ws.draft.data.categories.some(item => item.id === categoryId)
     ? { ok: true as const, value: ws }
     : saveCategory(ws, categoryId, groupCategoryNames[categoryId], false);
   if (!category.ok) return { result: category };
-  const namespace = group === 'transport' ? `transport-${type ?? 'basic'}` : group;
-  const id = `cms-${namespace}-${crypto.randomUUID()}`;
+  const transport = TRANSPORT_TYPES.find(item => item.type === type)?.type ?? 'basic';
+  const id = facility ? facility.id : `cms-${group === 'transport' ? `transport-${transport}` : group}-${crypto.randomUUID()}`;
   return { id, result: saveDestinationMenu(category.value, {
-    id, categoryId, name: { ko: name, en: '' }, legacyMobileDestinationId: null, destinationIds: [],
+    id, categoryId, name: facility ? { ko: name.trim() || facility.ko, en: facility.en } : { ko: name, en: '' },
+    legacyMobileDestinationId: null, destinationIds: [],
   }, false) };
 }
 

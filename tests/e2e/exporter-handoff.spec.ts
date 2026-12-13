@@ -40,12 +40,8 @@ for (const kind of ['complete', 'incomplete'] as const satisfies readonly Fixtur
     }
 
     await tabs.getByRole('button', { name: '백업·클라우드' }).click();
-    if (kind === 'incomplete') {
-      const review = page.getByRole('region', { name: '자료 검증 기록' });
-      await review.getByRole('combobox').selectOption('qr:LABX-PLATFORM-B');
-      await expect(review.getByRole('status')).toContainText('검증 전 입력 필요');
-      await expect(review.getByRole('button', { name: '검증 기록을 로컬 초안에 적용' })).toHaveCount(0);
-    }
+    // 5단계: 항목별 수동 검증 기록 화면은 없앴다. 기존 검증 이력은 데이터에 그대로 남는다.
+    await expect(page.getByRole('region', { name: '자료 검증 기록' })).toHaveCount(0);
     const downloadEvent = page.waitForEvent('download');
     await page.getByRole('button', { name: 'LABX ZIP 백업 내려받기' }).click();
     const download = await downloadEvent;

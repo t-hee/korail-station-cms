@@ -4,7 +4,7 @@
 
 ## 등록용 CMS와 적용 범위
 
-등록용 `feat/cms-integration`의 HEAD는 `96ea9667e9529c6037e961343d16a2b299cf8b96`입니다. `/Users/taehee/korail-station-cms-registration`에서 기존 `http://127.0.0.1:49181/`을 유지했습니다. 등록 기기의 브라우저 또는 IndexedDB와 관리자 작업에는 접근하지 않았습니다.
+등록용 `feat/cms-integration`의 HEAD는 `96ea9667e9529c6037e961343d16a2b299cf8b96`입니다. `<로컬 경로>/korail-station-cms-registration`에서 기존 `http://127.0.0.1:49181/`을 유지했습니다. 등록 기기의 브라우저 또는 IndexedDB와 관리자 작업에는 접근하지 않았습니다.
 
 등록용 1차 서버 대상 Playwright 2개를 새 브라우저 프로필에서 실행했습니다. QR ID와 활성 상태, 같은 출발 지점에 연결한 QR 2개의 한·영 이름·설명, 목적지의 한·영 이름·설명과 도착 지점, 메뉴 연결을 저장했습니다. 층과 SVG 지도, 축척, 단방향·층간 연결, 사진과 화살표, 한·영 안내가 ZIP과 새 브라우저 세션에 복원되는 것을 확인했습니다.
 
@@ -41,8 +41,8 @@
 - 방향성 구간 누락은 `no-route`를 반환합니다.
 
 ```sh
-CMS_E2E_PORT=49182 CMS_EXPORTER_OUTPUT_DIR=/private/tmp/cms-v3-exporter-evidence npm run test:e2e -- tests/e2e/exporter-handoff.spec.ts --workers=1
-npm run test:exporter:mobile -- /Users/taehee/station-qr-guide /private/tmp/cms-v3-exporter-evidence
+CMS_E2E_PORT=49182 CMS_EXPORTER_OUTPUT_DIR=<임시 경로>/cms-v3-exporter-evidence npm run test:e2e -- tests/e2e/exporter-handoff.spec.ts --workers=1
+npm run test:exporter:mobile -- <로컬 경로>/station-qr-guide <임시 경로>/cms-v3-exporter-evidence
 ```
 
 최종 합성 ZIP은 등록 데이터 및 Git 파일과 구분해 로컬 백업 디렉터리에 보관합니다. 모바일 담당자는 실제 ZIP을 받으면 실제 식별자로 8개 조합을 반복하고, 현장 Safari에서 위치 재설정 시 목적지 유지, 경로의 현재 통행 상태 재확인, 사진 표시를 검증합니다. 합성 좌표와 안내 문구는 현장 검증에 사용하지 않습니다.
@@ -78,6 +78,6 @@ Fork의 두 백업 브랜치가 아직 없으며, 자동 Preview 조건을 확�
 
 합성 ZIP SHA-256은 `LABX-complete.zip`의 `46a6eed3d0c55ee7b53d2b70e2c5c59e35fbff0137e7c5cd1a5c215312f357bd`와 `LABX-incomplete.zip`의 `46d0c05294df6adca447b348c7560f6bbaae0c2a2f6df5e1e666224b4892c308`입니다. 실제 이용객 배포에는 사용할 수 없습니다.
 
-최종 릴리스 worktree는 `/Users/taehee/korail-station-cms-release`입니다. 등록용 브랜치와 최종 후보 브랜치는 `/Users/taehee/korail-station-cms-backups/cms-integration-release-20261209.bundle`에 보관합니다. 등록용 서버와 주소는 종전 그대로입니다.
+최종 릴리스 worktree는 `<로컬 경로>/korail-station-cms-release`입니다. 등록용 브랜치와 최종 후보 브랜치는 `<로컬 백업 폴더>/cms-integration-release-20261209.bundle`에 보관합니다. 등록용 서버와 주소는 종전 그대로입니다.
 
 기능·검증 커밋은 `d1621a3d7449d3a6549e7b02b7e4f78ddbaa4263`입니다. 실제 사용 승인과 이용객 테스트 승인 자체는 완료됐습니다. 실제 대전역 ZIP, 자료별 근거·통행 확인, 지정 호스트에서의 Access·R2·공개 조회, 모바일 현장 동선 검증은 미실행입니다. 따라서 코드 병합 검토에 올릴 수 있고 Gate 3는 아직 통과하지 않았습니다.

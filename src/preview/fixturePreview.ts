@@ -59,8 +59,10 @@ export interface PreviewStep {
   floorId: string;
   /** 층을 넘어가는 구간이면 도착 층 */
   toFloorId: string | null;
-  /** 사진·문구가 비어 성공 단계로 볼 수 없으면 누락 항목 */
+  /** 공개 필수 문구가 비어 성공 단계로 볼 수 없으면 누락 항목 */
   incomplete: string[];
+  /** 사진이 없어 글로만 안내하는 단계(managed 선택 항목, 미완성 아님) */
+  textOnly: boolean;
 }
 
 export type FixturePreview =
@@ -110,11 +112,11 @@ export function previewFixtureCase(data: StationDatasetContent, c: RouteFixtureC
     const to = nodeFloor.get(e.toNodeId)!;
     const g = e.guide;
     const incomplete: string[] = [];
-    if (!g.photo) incomplete.push('사진');
-    else if (!g.photo.alt.ko || !g.photo.alt.en) incomplete.push('사진 설명');
+    // cms-managed-1에서 사진은 선택 항목이다. 사진이 없으면 글 안내 단계로 보이고 미완성으로 치지 않는다.
+    if (g.photo && (!g.photo.alt.ko || !g.photo.alt.en)) incomplete.push('사진 설명');
     if (!g.title.ko || !g.title.en) incomplete.push('제목');
     if (!g.instruction.ko || !g.instruction.en) incomplete.push('안내 문구');
-    return { index: i + 1, edge: e, floorId: from, toFloorId: from === to ? null : to, incomplete };
+    return { index: i + 1, edge: e, floorId: from, toFloorId: from === to ? null : to, incomplete, textOnly: !g.photo };
   });
   const floorIds = [...new Set(steps.flatMap((s) => (s.toFloorId ? [s.floorId, s.toFloorId] : [s.floorId])))];
   return { kind: 'route', steps, cost: cost / 1000, floorIds };

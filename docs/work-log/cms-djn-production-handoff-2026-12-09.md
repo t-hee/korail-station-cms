@@ -4,7 +4,7 @@
 
 ## 로컬 등록 환경과 릴리스 기준
 
-- 등록판은 `/Users/taehee/korail-station-cms-final`의 `feat/cms-desktop-figma`와 `cbcaebfaf4d1eeb6ed46bf7bcd17b8b846e929fb`다. `http://127.0.0.1:49181/`에서 HTTP 200을 확인했다. 등록 서버, 브라우저 IndexedDB, 로컬 원본 자료는 그대로 유지했다. 기존 `eb24633` 등록판은 롤백 후보로 보존했다.
+- 등록판은 `<로컬 경로>/korail-station-cms-final`의 `feat/cms-desktop-figma`와 `cbcaebfaf4d1eeb6ed46bf7bcd17b8b846e929fb`다. `http://127.0.0.1:49181/`에서 HTTP 200을 확인했다. 등록 서버, 브라우저 IndexedDB, 로컬 원본 자료는 그대로 유지했다. 기존 `eb24633` 등록판은 롤백 후보로 보존했다.
 - 확인한 최신 백업 `DJN-djn-draft-r4-20261209-0338.zip`에는 `djn-draft-r4`, 3층 지도 1개와 승인 대기 미디어 1개가 있었다. 지점·방향성 구간·QR·목적지·메뉴는 각각 0개였다. 현재 편집 중인 데이터는 이 백업보다 새로울 수 있다.
 - CMS 운영 후보 `feat/cms-djn-release`는 최종 등록판을 포함하며 변경은 테스트와 이 인계 문서다. 공식 CMS 원격 `naomichoi510/korail-station-cms`와 Fork `t-hee/korail-station-cms`의 `main`은 확인 시점에 `0ab154f17fe230188c2e0c1de16db4a43a02e297`였다. 후보가 이 커밋을 포함한다. 필요하면 Preview 자동 빌드 범위를 확인한 뒤 Fork에 후보를 일반 push하고 공식 저장소 `main` 대상 PR을 검토한다. 이 작업에서 push·PR·병합·배포는 수행하지 않았다.
 - 모바일 `t-hee/station-qr-guide`의 원격 `main`은 `e2b209cc38fa650dbe23cc2577d1a71829c50b59`였고 `feat/mobile-ui-integration`의 로컬 HEAD는 `9dd26a9cc96b59d1c22c6367a7cae5eb8dfa3d11`이다. Claude 작업 트리의 Published 통합 변경은 배포할 고정 SHA에 포함됐는지 별도로 확인한다. 이번 작업에서 모바일 서버·Functions·UI·Published 소비 계층은 수정하지 않았다. 별도 모바일 서버 병합 대상은 없다.

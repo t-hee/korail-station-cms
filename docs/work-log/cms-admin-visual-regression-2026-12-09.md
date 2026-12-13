@@ -25,7 +25,7 @@
 
 ## 캡처 및 검사
 
-캡처 34장과 계산 스타일 JSON 4개는 `/Users/taehee/korail-station-cms-backups/cms-visual-regression-20261209/`에 보관합니다.
+캡처 34장과 계산 스타일 JSON 4개는 `<로컬 백업 폴더>/cms-visual-regression-20261209/`에 보관합니다.
 
 - `original-1440x900/01-home.png` · `before-1440x900/01-home.png` · `after-1440x900/01-home.png`
 - `after-1100x768/04-station-editor.png`
@@ -38,13 +38,13 @@ Vitest 133개, 일반 Playwright 14개, 릴리스 콘솔 Playwright 1개, 모바
 
 ## 실제 등록 환경에 적용하는 절차
 
-등록용 worktree `/Users/taehee/korail-station-cms-registration`의 `feat/cms-integration`과 실행 중인 `http://127.0.0.1:49181/`를 유지했습니다. 아래 전환은 관리자가 편집을 마치고 적용할 시간을 정한 뒤 수행합니다.
+등록용 worktree `<로컬 경로>/korail-station-cms-registration`의 `feat/cms-integration`과 실행 중인 `http://127.0.0.1:49181/`를 유지했습니다. 아래 전환은 관리자가 편집을 마치고 적용할 시간을 정한 뒤 수행합니다.
 
 1. 기존 등록 화면에서 저장을 누르고 브라우저 저장 완료 표시를 확인합니다. **백업·클라우드 → 해당 역사 ZIP 백업 내려받기**로 ZIP을 받은 뒤 승인된 로컬 위치에 보관합니다. `shasum -a 256 <ZIP 경로>`로 SHA-256을 기록하고 `unzip -t <ZIP 경로>`로 압축 무결성을 확인합니다. 가능하면 격리된 브라우저 프로필에서 ZIP을 열어 역사 ID와 지도·사진, QR·목적지의 주요 샘플을 확인합니다.
 2. 같은 역사에 열려 있는 편집 탭을 닫습니다. 기존 등록 서버를 띄운 터미널에서 해당 서버만 종료합니다. 릴리스 worktree에서 다음 명령으로 같은 주소에 실행합니다.
 
    ```bash
-   cd /Users/taehee/korail-station-cms-release
+   cd <로컬 경로>/korail-station-cms-release
    npm run dev -- --host 127.0.0.1 --port 49181 --strictPort
    ```
 
@@ -52,7 +52,7 @@ Vitest 133개, 일반 Playwright 14개, 릴리스 콘솔 Playwright 1개, 모바
 4. 문제가 있으면 새 편집을 멈추고 릴리스 서버를 종료한 뒤 아래 명령으로 등록판을 복구합니다. 기존 주소와 프로필에서 초안이 표시되는지 먼저 확인합니다. 초안이 복원되지 않으면 저장소를 비우기 전에 격리 프로필에서 백업 ZIP의 기록을 확인합니다.
 
    ```bash
-   cd /Users/taehee/korail-station-cms-registration
+   cd <로컬 경로>/korail-station-cms-registration
    npm run dev -- --host 127.0.0.1 --port 49181 --strictPort
    ```
 

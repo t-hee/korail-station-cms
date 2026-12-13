@@ -12,7 +12,7 @@ export function FloorPanel(props: {
   onCloseAdd?: () => void;
   onSelect: (id: string) => void;
   onAddFloor: (floorNumber: number, nameKo: string, nameEn: string, map: FloorMapInput) => string | null;
-  onSetScale: (floorId: string, metersPerUnit: number | null, evidence: string | null) => string | null;
+  onSetScale: (floorId: string, metersPerUnit: number | null) => string | null;
 }) {
   const { floors, currentFloorId, canEdit, onSelect, onAddFloor, onSetScale } = props;
   const [adding, setAdding] = useState(false);
@@ -106,9 +106,8 @@ export function FloorPanel(props: {
   );
 }
 
-function ScaleForm({ floor, onSetScale }: { floor: Floor; onSetScale: (floorId: string, mpu: number | null, ev: string | null) => string | null }) {
+function ScaleForm({ floor, onSetScale }: { floor: Floor; onSetScale: (floorId: string, mpu: number | null) => string | null }) {
   const [mpu, setMpu] = useState(floor.metersPerUnit === null ? '' : String(floor.metersPerUnit));
-  const [ev, setEv] = useState(floor.scaleEvidenceRef ?? '');
   const [error, setError] = useState<string | null>(null);
   const perMeter = Number(mpu) > 0 ? (1 / Number(mpu)).toFixed(2) : null;
   return (
@@ -117,7 +116,7 @@ function ScaleForm({ floor, onSetScale }: { floor: Floor; onSetScale: (floorId: 
       aria-label="축척"
       onSubmit={(e) => {
         e.preventDefault();
-        setError(onSetScale(floor.id, mpu.trim() === '' ? null : Number(mpu), ev.trim() === '' ? null : ev));
+        setError(onSetScale(floor.id, mpu.trim() === '' ? null : Number(mpu)));
       }}
     >
       <h3>축척 (거리 자동 계산)</h3>
@@ -126,13 +125,9 @@ function ScaleForm({ floor, onSetScale }: { floor: Floor; onSetScale: (floorId: 
         <input type="number" step="any" min={0} value={mpu} onChange={(e) => setMpu(e.target.value)} placeholder="예: 0.133" />
       </label>
       {perMeter && <span className="muted">1m ≈ {perMeter}단위</span>}
-      <label>
-        축척 근거
-        <input value={ev} onChange={(e) => setEv(e.target.value)} placeholder="예: 도면 A2103034-007 대조" />
-      </label>
       {error && <p className="problems" role="alert">{error}</p>}
       <button type="submit">축척 저장</button>
-      <p className="muted small">근거가 없으면 거리를 계산하지 않습니다. 계산된 거리는 경로 비교용 근삿값이며 검증된 값이 아닙니다.</p>
+      <p className="muted small">축척은 선택입니다. 축척이 없으면 거리를 계산하지 않습니다. 계산된 거리는 경로 비교용 근삿값이며 검증된 값이 아닙니다.</p>
     </form>
   );
 }

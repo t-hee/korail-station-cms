@@ -61,6 +61,12 @@ export function sniffRaster(b: Uint8Array): RasterInfo | null {
   return null;
 }
 
+/** 파일 이름의 확장자가 실제 형식과 다르면 문제 문장을 돌려줍니다. 이름이나 확장자가 없으면 검사하지 않습니다. */
+export function extensionProblem(name: string | undefined, mimeType: RasterMime): string | null {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(name ?? '')?.[1]?.toLowerCase();
+  return ext !== undefined && !ALLOWED_EXT[mimeType].includes(ext) ? `확장자(.${ext})와 실제 형식(${mimeType})이 다릅니다.` : null;
+}
+
 /**
  * 안내 사진 파일 검사 (가져오기 경계): 크기 10MB, 매직 바이트 형식(PNG/JPEG/WebP), 확장자 일치,
  * 헤더 크기 > 0, (브라우저에서) 실제 디코딩 가능·크기 일치, SHA-256.
@@ -76,8 +82,8 @@ export async function inspectRasterFile(
   const info = sniffRaster(bytes);
   if (!info) return { ok: false, problems: ['PNG·JPEG·WebP 이미지가 아닙니다.'] };
   const problems: string[] = [];
-  const ext = /\.([A-Za-z0-9]+)$/.exec(file.name ?? '')?.[1]?.toLowerCase();
-  if (ext !== undefined && !ALLOWED_EXT[info.mimeType].includes(ext)) problems.push(`확장자(.${ext})와 실제 형식(${info.mimeType})이 다릅니다.`);
+  const extension = extensionProblem(file.name, info.mimeType);
+  if (extension) problems.push(extension);
   if (!(info.width > 0 && info.height > 0)) problems.push('이미지 크기를 읽을 수 없습니다.');
   if (decode && problems.length === 0) {
     try {

@@ -119,11 +119,11 @@ export function MenuItem({ title, description, danger = false, onClick }: { titl
 }
 
 /** 사이드바 `+ 추가` 오른쪽에 표시하는 교통수단 유형 메뉴 */
-export function CategoryAddMenu({ label, open, onOpenChange, children }: { label: string; open: boolean; onOpenChange: (v: boolean) => void; children: ReactNode }) {
+export function CategoryAddMenu({ label, menuLabel = '어떤 교통수단인가요?', open, onOpenChange, children }: { label: string; menuLabel?: string; open: boolean; onOpenChange: (v: boolean) => void; children: ReactNode }) {
   const ref = useRef<HTMLLIElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLUListElement>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
+  const [position, setPosition] = useState({ left: 0, top: 0, maxHeight: 0 });
   useEffect(() => {
     if (!open) return;
     menu.current?.querySelector('button')?.focus();
@@ -151,14 +151,16 @@ export function CategoryAddMenu({ label, open, onOpenChange, children }: { label
       <button ref={trigger} type="button" className="category-add t-label-12-medium" aria-haspopup="menu" aria-expanded={open}
         onClick={e => {
           const rect = e.currentTarget.getBoundingClientRect();
-          setPosition({ left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 256)), top: Math.max(8, Math.min(rect.top, window.innerHeight - 224)) });
+          const top = Math.max(8, Math.min(rect.top, window.innerHeight - 224));
+          // 편의시설 유형처럼 항목이 많으면 화면 안에서 목록만 스크롤합니다.
+          setPosition({ left: Math.max(8, Math.min(rect.right + 8, window.innerWidth - 256)), top, maxHeight: Math.max(160, window.innerHeight - top - 8) });
           onOpenChange(!open);
         }}>
         <IconPlus14 />
         {label}
       </button>
       {open && (
-        <ul ref={menu} className="menu menu--category-type" style={position} role="menu" aria-label="어떤 교통수단인가요?">
+        <ul ref={menu} className="menu menu--category-type" style={{ ...position, overflowY: 'auto' }} role="menu" aria-label={menuLabel}>
           {/* 명세의 메뉴 제목 "어떤 교통수단인가요?"는 Figma 화면(558:7539)에 없어 화면에는 표시하지 않고 접근성 이름으로만 둡니다. */}
           {children}
         </ul>

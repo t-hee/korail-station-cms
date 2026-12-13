@@ -27,14 +27,14 @@ import { usePersistence } from '../ui/workspace/usePersistence';
 import { LiveAdmin, saveStatusLabel } from '../ui/admin/LiveAdmin';
 import { useAssetUrls } from '../ui/workspace/useAssetUrls';
 import { PhotoPanel } from '../ui/panels/PhotoPanel';
-import { attachEdgePhoto, detachEdgePhoto, setEdgeArrow, setEdgePhotoAlt } from '../domain/editor/photos';
+import { applyOptimizedPhotos, attachEdgePhoto, detachEdgePhoto, photoOptimizationTargets, setEdgeArrow, setEdgePhotoAlt, type OptimizedPhoto, type PhotoOptimizationSkip } from '../domain/editor/photos';
 import { browserDecode } from '../exchange/rasterFile';
-import { prepareStationPhoto } from '../exchange/pilotPhoto';
-import { djnPilotEnabled } from '../cloud/pilotUi';
+import { optimizeStoredPhoto, prepareStationPhoto } from '../exchange/pilotPhoto';
+import { PhotoOptimizePanel } from '../ui/panels/PhotoOptimizePanel';
 import { guideMissing } from '../domain/guideStatus';
 import { initialWorkspaces, putWorkspace, type WorkspacesState } from '../ui/workspace/workspaces';
 import { BackupPanel, type PendingImport } from '../ui/panels/BackupPanel';
-import { exportDiagnosticJson, exportStationZip, importStationZip } from '../exchange/stationZip';
+import { exportDiagnosticJson, exportStationZip, importStationZip, keepIssuedNumbers } from '../exchange/stationZip';
 import { downloadBytes, fileStamp } from '../ui/workspace/download';
 import { loadRouteFixtures, previewFixtureCase, type PreviewStep } from '../preview/fixturePreview';
 import { PreviewCaseList, PreviewResult } from '../ui/preview/PreviewPanels';
@@ -111,24 +111,73 @@ export function App() {
   const [importProblems, setImportProblems] = useState<string[] | null>(null);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
 
-  async function exportZip() {
+  async function exportZip(target: StationWorkspace = ws): Promise<boolean> {
     setBackupBusy(true);
     setBackupMessage(null);
     try {
       // TEST 번들 자산은 저장소에 Blob이 없을 수 있어 앱에 포함된 원본에서 읽습니다.
-      const zip = await exportStationZip(ws, async (a) => {
+      const zip = await exportStationZip(target, async (a) => {
         const url = isTest ? testAssetUrl(a.path) : null;
         if (!url) return null;
         const res = await fetch(url);
         return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
       });
-      const sid = data.station.id;
-      downloadBytes(zip, `${sid}-${ws.draft.revision}-${fileStamp()}.zip`, 'application/zip');
-      setBackupMessage(`${sid} ZIP 백업을 내려받았습니다 (파일 ${data.assets.length}개).`);
+      const sid = target.draft.data.station.id;
+      downloadBytes(zip, `${sid}-${target.draft.revision}-${fileStamp()}.zip`, 'application/zip');
+      setBackupMessage(`${sid} ZIP 백업을 내려받았습니다 (파일 ${target.draft.data.assets.length}개).`);
+      return true;
     } catch (e) {
       setBackupMessage(null);
       setImportProblems(null);
       setNotice({ kind: 'error', text: `ZIP 백업 실패: ${(e as Error).message}` });
+      return false;
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  const [photoMessage, setPhotoMessage] = useState<string | null>(null);
+  const [photoFailures, setPhotoFailures] = useState<PhotoOptimizationSkip[]>([]);
+  const photoPlan = photoOptimizationTargets(ws);
+
+  /** 저장된 사진 일괄 최적화: 원본 ZIP 백업 → 브라우저 최적화 → 줄어든 사진만 교체. 도중에 초안이 바뀌면 아무것도 바꾸지 않습니다. */
+  async function optimizePhotos() {
+    const stationId = ws.draft.data.station.id;
+    const snapshot = stateRef.current.stations.get(stationId);
+    if (!snapshot || snapshot !== ws) return;
+    const { targets } = photoOptimizationTargets(snapshot);
+    if (!targets.length) return;
+    setPhotoMessage(null);
+    setPhotoFailures([]);
+    if (!await exportZip(snapshot)) {
+      setPhotoMessage('원본 ZIP 백업에 실패해 사진을 바꾸지 않았습니다.');
+      return;
+    }
+    setBackupBusy(true);
+    try {
+      const results: OptimizedPhoto[] = [];
+      const failures: PhotoOptimizationSkip[] = [];
+      for (const asset of targets) {
+        const blob = snapshot.files.get(asset.path);
+        const r = blob ? await optimizeStoredPhoto(blob) : { ok: false as const, problems: ['파일이 없습니다.'] };
+        if (!r.ok) failures.push({ assetId: asset.id, reason: `최적화하지 못해 원본을 유지합니다. ${r.problems.join(' ')}` });
+        else results.push({ assetId: asset.id, sourceHash: asset.contentHash, photo: {
+          bytes: new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mimeType }), mimeType: r.mimeType, ext: r.ext,
+          width: r.width, height: r.height, contentHash: r.contentHash, byteLength: r.byteLength,
+        } });
+      }
+      const applied = applyOptimizedPhotos(snapshot, results);
+      if (!applied.ok) return setPhotoMessage(applied.message);
+      const { optimized, bytesBefore, bytesAfter } = applied.value;
+      setPhotoFailures([...failures, ...applied.value.skipped]);
+      if (!optimized.length) return setPhotoMessage('줄일 수 있는 사진이 없어 바꾸지 않았습니다. 원본 ZIP은 내려받은 그대로 보관하세요.');
+      if (stateRef.current.stations.get(stationId) !== snapshot) {
+        setPhotoFailures([]);
+        return setPhotoMessage('최적화하는 동안 초안이 바뀌어 사진을 바꾸지 않았습니다. 다시 실행해 주세요.');
+      }
+      setState(s => s.stations.get(stationId) === snapshot ? putWorkspace(s, applied.value.ws) : s);
+      const kib = (n: number) => `${Math.round(n / 1024)}KiB`;
+      setPhotoMessage(`사진 ${optimized.length}장을 최적화했습니다 (${kib(bytesBefore)} → ${kib(bytesAfter)}). 원본은 방금 내려받은 ZIP에 있습니다.`);
     } finally {
       setBackupBusy(false);
     }
@@ -164,7 +213,7 @@ export function App() {
       setImportProblems(['ZIP 확인 후 기존 초안이 변경됐습니다. 먼저 백업한 후 다시 선택해 주세요.']);
       return;
     }
-    setState((s) => putWorkspace(s, preservePrivateData(next, pendingImport.previous), true));
+    setState((s) => putWorkspace(s, preservePrivateData(keepIssuedNumbers(next, pendingImport.previous), pendingImport.previous), true));
     resetEditor();
     setPendingImport(null);
     setNotice(null);
@@ -172,9 +221,9 @@ export function App() {
   }
 
   async function pickPhoto(edgeId: string, file: File) {
-    const r = await prepareStationPhoto(file, ws.draft.data.station.id);
+    const r = await prepareStationPhoto(file);
     if (!r.ok) return setNotice({ kind: 'error', text: `${file.name}: ${r.problems.join(' ')}` });
-    const res = attachEdgePhoto(ws, edgeId, { bytes: new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mimeType }), mimeType: r.mimeType, ext: r.ext, width: r.width, height: r.height, contentHash: r.contentHash, byteLength: r.byteLength }, { retainId: djnPilotEnabled && ws.draft.data.station.id === 'DJN' });
+    const res = attachEdgePhoto(ws, edgeId, { bytes: new Blob([r.bytes as Uint8Array<ArrayBuffer>], { type: r.mimeType }), mimeType: r.mimeType, ext: r.ext, width: r.width, height: r.height, contentHash: r.contentHash, byteLength: r.byteLength }, { retainId: true });
     if (!res.ok) return setNotice({ kind: 'error', text: res.message });
     if (!commitWorkspace(res.value.ws)) return;
     setNotice(res.value.arrowRemoved ? { kind: 'info', text: '사진을 바꿔서 화살표를 지웠습니다. 새 사진에 다시 넣어 주세요.' } : null);
@@ -290,6 +339,8 @@ export function App() {
       onCancelImport={() => setPendingImport(null)}
     />
   );
+  const photoPanel = <PhotoOptimizePanel targets={photoPlan.targets.length} skipped={photoPlan.skipped} busy={backupBusy}
+    message={photoMessage} failures={photoFailures} onOptimize={() => void optimizePhotos()} />;
   const cloudPanel = <CloudSyncPanel key={data.station.id} workspace={ws} />;
   const noticePanel = notice && <div className={`notice notice-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
     {notice.text}
@@ -302,7 +353,7 @@ export function App() {
     onPreview={() => { resetEditor(); setScreen('preview'); setCompat(true); }}
     onWorkspace={commitWorkspace} status={saveStatus}
     dirtyCount={dirtyCount} onSave={saveNow} notice={noticePanel} onError={text => setNotice({ kind: 'error', text })}
-    exchange={<>{backupPanel}{cloudPanel}</>} floorId={floorId} onFloorChange={setFloorId} mapUrl={mapUrl} assetUrls={assetUrls} />;
+    exchange={<>{backupPanel}{photoPanel}{cloudPanel}</>} floorId={floorId} onFloorChange={setFloorId} mapUrl={mapUrl} assetUrls={assetUrls} />;
 
   return (
     <div className="app">
@@ -413,13 +464,14 @@ export function App() {
             setFloorId(r.value.draft.data.floors.find((f) => f.order === n)?.id ?? null);
             return null;
           }}
-          onSetScale={(id, mpu, ev) => {
-            const r = setFloorScale(ws, id, mpu, ev);
+          onSetScale={(id, mpu) => {
+            const r = setFloorScale(ws, id, mpu);
             if (!r.ok) return r.message;
             return commitWorkspace(r.value) ? null : '작업공간이 바뀌었습니다. 다시 선택해 주세요.';
           }}
         />
         {backupPanel}
+        {photoPanel}
         <section>
           <h2>구간 {floorEdges.length + interFloorEdges.length}개</h2>
           <ul className="edge-list">

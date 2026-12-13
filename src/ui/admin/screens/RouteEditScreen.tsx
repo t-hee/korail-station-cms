@@ -4,12 +4,11 @@ import { addEdge, addNode, deleteEdge, deleteNode, setEdgeMidpoints, setSurveyDi
 import { attachEdgePhoto, detachEdgePhoto, setEdgeArrow, setEdgePhotoAlt } from '../../../domain/editor/photos';
 import type { CommandResult, StationWorkspace } from '../../../domain/editor/state';
 import { prepareStationPhoto } from '../../../exchange/pilotPhoto';
-import { djnPilotEnabled } from '../../../cloud/pilotUi';
 import { EDGE_KIND_LABELS } from '../../panels/EdgeEditor';
 import { LocalizedInput } from '../../panels/LocalizedInput';
 import { CoordForm } from '../../panels/NodeEditor';
 import { PhotoPanel } from '../../panels/PhotoPanel';
-import { guideMissing } from '../../../domain/guideStatus';
+import { guideMissing, legacyGuideText } from '../../../domain/guideStatus';
 import { Button } from '../components/Button';
 import { ConfirmDeleteModal } from '../components/ConfirmDelete';
 import { Input } from '../components/Controls';
@@ -38,6 +37,9 @@ export interface RouteEditScreenProps {
   photoUrls: ReadonlyMap<string, string>;
   onAddFloor: () => void;
   workspace?: boolean;
+  /** 새로고침 전 마지막으로 고른 지점·구간(현재 초안에 있을 때만 씀)과 선택 변경 알림 */
+  selection?: { nodeId: string | null; edgeId: string | null } | null;
+  onSelectionChange?: (selection: { nodeId: string | null; edgeId: string | null }) => void;
   onFloorMenu: (floorId: string, action: FloorMenuAction) => void;
   /** 실패·안내 문구 */
   onNotice: (text: string) => void;
@@ -70,18 +72,22 @@ export function RouteEditScreen(p: RouteEditScreenProps) {
   const nodeById = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
   const name = (id: string) => nodeById.get(id)?.name.ko || id;
 
-  const [tab, setTab] = useState<Tab>('nodes');
+  const restoredEdge = p.selection?.edgeId && data.edges.some(e => e.id === p.selection?.edgeId) ? p.selection.edgeId : null;
+  const restoredNode = !restoredEdge && p.selection?.nodeId && data.nodes.some(n => n.id === p.selection?.nodeId) ? p.selection.nodeId : null;
+  const [tab, setTab] = useState<Tab>(restoredEdge ? 'edges' : 'nodes');
   const [filter, setFilter] = useState<Filter>('all');
   const [mode, setMode] = useState<RouteMode>('select');
   const [addType, setAddType] = useState<NodeType>('waypoint');
   const [typeMenu, setTypeMenu] = useState(false);
-  const [nodeId, setNodeId] = useState<string | null>(null);
-  const [edgeId, setEdgeId] = useState<string | null>(null);
+  const [nodeId, setNodeId] = useState<string | null>(restoredNode);
+  const [edgeId, setEdgeId] = useState<string | null>(restoredEdge);
   const [pending, setPending] = useState<string | null>(null);
   const [twoWay, setTwoWay] = useState(false);
   const [focus, setFocus] = useState<{ point: Point; key: number } | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'node' | 'edge'; id: string } | null>(null);
   const toolbar = useRef<HTMLDivElement>(null);
+  const { onSelectionChange } = p;
+  useEffect(() => { onSelectionChange?.({ nodeId, edgeId }); }, [onSelectionChange, nodeId, edgeId]);
 
   useEffect(() => {
     if (!typeMenu) return;
@@ -565,10 +571,9 @@ function EdgeInspector(p: InspectorBase & { edge: DirectedEdge; onSelectNode: (i
   const mids = Math.max(0, edge.geometry.length - 2);
   const setInstruction = (patch: Partial<LocalizedText>) => p.onApply(updateEdgeGuideText(ws, edge.id, { instruction: { ...edge.guide.instruction, ...patch } }));
 
-  const pilotPhoto = djnPilotEnabled && ws.draft.data.station.id === 'DJN';
   const pickPhoto = async (file: File, keepArrow: boolean) => {
-    // 기존 앱과 같은 순서: inspectRasterFile로 검사 → attachEdgePhoto
-    const r = await prepareStationPhoto(file, ws.draft.data.station.id);
+    // 4-G: 모든 역에서 방향 적용·1600px WebP 최적화 후 검사 → attachEdgePhoto(사진 ID 유지, 같은 구도면 화살표 유지 선택)
+    const r = await prepareStationPhoto(file);
     if (!r.ok) return `${file.name}: ${r.problems.join(' ')}`;
     const attached = p.onRun(
       attachEdgePhoto(ws, edge.id, {
@@ -579,7 +584,7 @@ function EdgeInspector(p: InspectorBase & { edge: DirectedEdge; onSelectNode: (i
         height: r.height,
         contentHash: r.contentHash,
         byteLength: r.byteLength,
-      }, { retainId: pilotPhoto, keepArrow: pilotPhoto && keepArrow }),
+      }, { retainId: true, keepArrow }),
       (v) => {
         p.onWorkspace(v.ws);
         if (v.arrowRemoved) p.onNotice('사진을 바꿔서 화살표를 지웠어요. 새 사진에 다시 넣어 주세요.');
@@ -677,12 +682,10 @@ function EdgeInspector(p: InspectorBase & { edge: DirectedEdge; onSelectNode: (i
                 e.preventDefault();
                 const fd = new FormData(e.currentTarget);
                 const meters = String(fd.get('meters') ?? '');
-                p.onApply(setSurveyDistance(ws, edge.id, meters ? Number(meters) : null, String(fd.get('evidence') ?? '')));
+                p.onApply(setSurveyDistance(ws, edge.id, meters ? Number(meters) : null));
               }}>
                 <label>실측 거리(m)<input name="meters" type="number" min=".001" step=".001"
                   defaultValue={edge.distanceMeters?.source === 'survey' ? edge.distanceMeters.value : ''} /></label>
-                <label>실측 근거<input name="evidence"
-                  defaultValue={edge.distanceMeters?.source === 'survey' ? edge.distanceMeters.evidenceRef ?? '' : ''} /></label>
                 <Button htmlType="submit" size="s">거리 적용</Button>
               </form>
             </Prop>
@@ -715,19 +718,18 @@ function EdgeInspector(p: InspectorBase & { edge: DirectedEdge; onSelectNode: (i
               <h3 className="t-body-14-bold">
                 안내 문구<span className="form-field__req">*</span>
               </h3>
-              <CommitInput aria-label="안내 제목 한국어" value={edge.guide.title.ko} onCommit={ko => p.onApply(updateEdgeGuideText(ws, edge.id, { title: { ...edge.guide.title, ko } }))} />
-              <CommitInput aria-label="안내 제목 영어" value={edge.guide.title.en} onCommit={en => p.onApply(updateEdgeGuideText(ws, edge.id, { title: { ...edge.guide.title, en } }))} />
-              <CommitInput aria-label="촬영 요구" value={edge.guide.requiredPhoto} onCommit={requiredPhoto => p.onApply(updateEdgeGuideText(ws, edge.id, { requiredPhoto }))} />
               <CommitInput aria-label="안내 문구 한국어" value={edge.guide.instruction.ko} placeholder="예: 대합실에서 맞이방 쪽 통로에서 오른쪽으로 가주세요." onCommit={(ko) => setInstruction({ ko })} />
               <CommitInput aria-label="안내 문구 영어" value={edge.guide.instruction.en} placeholder="e.g. Corridor toward the concourse" onCommit={(en) => setInstruction({ en })} />
-              <div className="live-controls">
-                <LocalizedInput label="랜드마크 (선택)" value={edge.guide.landmark ?? { ko: '', en: '' }}
+              {legacyGuideText(edge).map(line => <p key={line} className="is-muted t-label-12-regular">{line}</p>)}
+              {/* 랜드마크는 새로 입력받지 않고, 이미 값이 있는 구간에서만 고치거나 지울 수 있습니다. */}
+              {edge.guide.landmark && <div className="live-controls">
+                <LocalizedInput label="랜드마크 (선택)" value={edge.guide.landmark}
                   onCommit={landmark => p.onApply(updateEdgeGuideText(ws, edge.id, {
                     landmark: landmark.ko || landmark.en ? landmark : null,
                   }))} />
-              </div>
+              </div>}
             </section>
-            {photoDialog && <PhotoUploadModal guide title="안내 사진" subtitle={edge.id} onApply={pickPhoto} autoOptimize={pilotPhoto} arrowReference={pilotPhoto && edge.guide.arrow ? photoUrl ?? undefined : undefined} onCancel={closePhoto} />}
+            {photoDialog && <PhotoUploadModal guide title="안내 사진" subtitle={edge.id} onApply={pickPhoto} autoOptimize arrowReference={edge.guide.arrow ? photoUrl ?? undefined : undefined} onCancel={closePhoto} />}
           </>
         )}
       </div>

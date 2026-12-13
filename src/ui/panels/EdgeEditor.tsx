@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import type { DirectedEdge, EdgeKind, LocalizedText, Point } from '../../contract';
 import { LocalizedInput } from './LocalizedInput';
+import { legacyGuideText } from '../../domain/guideStatus';
 
 export const EDGE_KIND_LABELS: Record<EdgeKind, string> = {
   walkway: '보행로',
@@ -28,7 +28,6 @@ export function EdgeEditor(props: {
   photoPanel?: React.ReactNode;
 }) {
   const { edge, nodeName, canEdit, onPatch, onGuide, onMidpoints, onSelectEdge, onCreateReverse, onDelete, missing = [], photoPanel } = props;
-  const [req, setReq] = useState(edge.guide.requiredPhoto);
   const mids = edge.geometry.slice(1, -1);
   const d = edge.distanceMeters;
 
@@ -127,13 +126,9 @@ export function EdgeEditor(props: {
           </div>
         )}
         <h3>안내</h3>
-        <LocalizedInput key={`t-${edge.id}`} label="제목" value={edge.guide.title} onCommit={(v) => onGuide({ title: v })} />
         <LocalizedInput key={`i-${edge.id}`} label="안내 문구 (방향은 직접 입력)" value={edge.guide.instruction} onCommit={(v) => onGuide({ instruction: v })} multiline />
-        <LocalizedInput key={`l-${edge.id}`} label="랜드마크 (선택)" value={edge.guide.landmark ?? { ko: '', en: '' }} onCommit={(v) => onGuide({ landmark: v.ko === '' && v.en === '' ? null : v })} />
-        <label>
-          촬영 요구(한국어)
-          <input value={req} onChange={(e) => setReq(e.target.value)} onBlur={() => req !== edge.guide.requiredPhoto && onGuide({ requiredPhoto: req })} />
-        </label>
+        {legacyGuideText(edge).map((line) => <p key={line} className="muted small">{line}</p>)}
+        {edge.guide.landmark && <LocalizedInput key={`l-${edge.id}`} label="랜드마크 (선택)" value={edge.guide.landmark} onCommit={(v) => onGuide({ landmark: v.ko === '' && v.en === '' ? null : v })} />}
         {photoPanel}
         <button type="button" className="btn-danger" onClick={onDelete}>
           구간 삭제

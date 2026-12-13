@@ -55,6 +55,8 @@ async function zip(page: Page) {
 test('원본 PDF 등록·교체와 축척 계산은 새로고침에서 유지되고 공개 ZIP에는 원본이 없습니다', async ({ page, browser }) => {
   await openFixture(page);
   async function floors() {
+    // 4-F: 새로고침하면 마지막 화면(백업·클라우드)으로 돌아가므로 기본정보에서 지도 편집을 엽니다.
+    await page.getByRole('button', { name: '기본정보', exact: true }).click();
     await page.getByRole('button', { name: /^지도 편집/ }).click();
     const floor = page.getByRole('article', { name: '합성 1층 층' });
     if (evidence) {
@@ -76,7 +78,7 @@ test('원본 PDF 등록·교체와 축척 계산은 새로고침에서 유지되
   await modal.getByText('두 기준점으로 축척 계산', { exact: true }).click();
   for (const [label, value] of [
     ['기준점 A X', '20'], ['기준점 A Y', '70'], ['기준점 B X', '110'], ['기준점 B Y', '70'],
-    ['두 점의 실제 거리 (m)', '18'], ['공개 가능 근거 코드', 'LABX-SCALE-F1'],
+    ['두 점의 실제 거리 (m)', '18'],
   ]) await modal.getByLabel(label!, { exact: true }).fill(value!);
   await modal.getByRole('button', { name: '계산 결과 적용', exact: true }).click();
   await expect(modal.getByLabel('지도 1단위 = ? m')).toHaveValue('0.2');
@@ -89,7 +91,7 @@ test('원본 PDF 등록·교체와 축척 계산은 새로고침에서 유지되
   const backup = await zip(page);
   expect(Object.keys(backup.files).some(name => /\.pdf$/.test(name))).toBe(false);
   expect(JSON.stringify(backup.draft)).not.toContain(original);
-  expect(backup.draft.data.floors[0]).toMatchObject({ metersPerUnit: .2, scaleEvidenceRef: 'LABX-SCALE-F1' });
+  expect(backup.draft.data.floors[0]).toMatchObject({ metersPerUnit: .2, scaleEvidenceRef: expect.stringMatching(/^cms-input\.scale\.[A-Z0-9]+-F\d+\./) });
   expect(backup.draft.data.edges[0]!.distanceMeters).toMatchObject({ source: 'scaledMap', value: 18 });
   expect(backup.draft.data.edges[1]!.distanceMeters).toMatchObject({ source: 'survey', value: 8 });
   await page.reload();
@@ -165,8 +167,9 @@ test('지도 블록·아이콘 편집을 저장하고 공개 SVG 반영 시 좌�
     await page.screenshot({ path: join(evidence, 'map-tools.png') });
   }
   await page.reload();
-  await page.getByRole('button', { name: /^지도 편집/ }).click();
-  await page.getByRole('article', { name: '합성 1층 층' }).getByRole('button', { name: '지도 편집' }).click();
+  // 4-F: 새로고침하면 마지막으로 편집하던 층의 지도 편집 화면이 그대로 복원됩니다.
+  await expect(page.getByRole('region', { name: '지도 관리' })).toBeVisible();
+  await expect(methods.getByRole('button', { name: '합성 1층 LABX-F001' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.map-design-mark')).toHaveCount(2);
   page.once('dialog', dialog => dialog.accept());
   await methods.getByRole('button', { name: '공개 지도 SVG에 반영', exact: true }).click();

@@ -4,12 +4,13 @@ import { DJN_PLACEHOLDER } from '../pilot.ts'
 import { normalizeIssues } from '../issues.ts'
 
 /** inspectDraft의 구조·참조 검사를 통과한 내부 사본만 전달합니다. */
-export function collectPublicationIssues(data: StationDatasetContent, pilot = false): Issue[] {
+export function collectPublicationIssues(data: StationDatasetContent, pilot = false, managed = false): Issue[] {
   const issues: Issue[] = []
   function add(code: IssueCode, path: string, recordId: string): void {
     issues.push({ code, severity: 'error', path, recordId })
   }
   function review(row: Reviewable, path: string, id: string): void {
+    if (managed) return
     if (row.developmentOnly) add('approval.development', `${path}/developmentOnly`, id)
     if (row.verification.status !== 'verified') add('approval.verification', `${path}/verification`, id)
     // verified 근거의 필수 키·날짜·revision 일치는 앞 구조/참조 단계에서 검사합니다.
@@ -51,14 +52,19 @@ export function collectPublicationIssues(data: StationDatasetContent, pilot = fa
       add('approval.role', `${path}/roles`, row.id)
     }
   })
+  // 3단계 3-D: cms-managed-1(시범이 아닌 managed)은 거리·사진이 선택입니다. 신뢰 거리가 아니면 경로를 무단위로 계산하고
+  // 거리를 표시하지 않으므로 게시를 막지 않습니다(managed-data-contract 2.1·4.2). djn-managed-1은 06b8a0f 규칙 그대로입니다.
+  const managedRegular = managed && !pilot
   data.edges.forEach((row, i) => {
     const path = `/data/edges/${i}`
     review(row, path, row.id)
     const cost = row.distanceMeters
-    if (cost === null && !pilot) add('approval.cost', `${path}/distanceMeters`, row.id)
-    else if (cost !== null) {
-      if (cost.source !== 'survey' && cost.source !== 'scaledMap' && !(pilot && cost.source === 'estimate')) add('approval.cost', `${path}/distanceMeters/source`, row.id)
-      if (cost.evidenceRef === null || !cost.evidenceRef.trim()) add('approval.evidence', `${path}/distanceMeters/evidenceRef`, row.id)
+    if (!managedRegular) {
+      if (cost === null && !pilot) add('approval.cost', `${path}/distanceMeters`, row.id)
+      else if (cost !== null) {
+        if (cost.source !== 'survey' && cost.source !== 'scaledMap' && !(pilot && cost.source === 'estimate')) add('approval.cost', `${path}/distanceMeters/source`, row.id)
+        if (cost.evidenceRef === null || !cost.evidenceRef.trim()) add('approval.evidence', `${path}/distanceMeters/evidenceRef`, row.id)
+      }
     }
     const guidePath = `${path}/guide`
     review(row.guide, guidePath, row.id)
@@ -66,8 +72,8 @@ export function collectPublicationIssues(data: StationDatasetContent, pilot = fa
     text(row.guide.title, `${guidePath}/title`, row.id)
     text(row.guide.instruction, `${guidePath}/instruction`, row.id)
     text(row.guide.landmark, `${guidePath}/landmark`, row.id)
-    if (!row.guide.requiredPhoto.trim()) add('approval.text', `${guidePath}/requiredPhoto`, row.id)
-    if (row.guide.photo === null) add('guide.photo-missing', `${guidePath}/photo`, row.id)
+    if ((!pilot || row.guide.photo !== null) && !row.guide.requiredPhoto.trim()) add('approval.text', `${guidePath}/requiredPhoto`, row.id)
+    if (!pilot && !managedRegular && row.guide.photo === null) add('guide.photo-missing', `${guidePath}/photo`, row.id)
     photo(row.guide.photo, `${guidePath}/photo`, row.id)
     photo(row.guide.stepMap, `${guidePath}/stepMap`, row.id)
   })
@@ -91,7 +97,8 @@ export function collectPublicationIssues(data: StationDatasetContent, pilot = fa
   data.assets.forEach((row, i) => {
     const path = `/data/assets/${i}`
     review(row, path, row.id)
-    if (row.usageApproval.status !== 'approved') add('approval.usage', `${path}/usageApproval`, row.id)
+    // managed에서도 합성 자산은 공개하지 않습니다. cms-managed-1은 임시 이미지 해시도 막습니다(시범은 아래 시범 규칙이 막음, managed-data-contract 2.2).
+    if (managed ? row.source === 'synthetic' || (managedRegular && row.contentHash === DJN_PLACEHOLDER) : row.usageApproval.status !== 'approved') add('approval.usage', `${path}/usageApproval`, row.id)
     // approved evidenceRef와 종류/MIME/메타데이터/카탈로그는 앞 구조 단계에서 검사합니다.
   })
   if (pilot) {

@@ -47,7 +47,7 @@ test('새 역사 → 평면도 층 추가 → 축척 → 지점·구간 편집',
   await expect.poll(() => page.locator('img.map-image').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 
   await page.getByLabel('지도 1단위 = ? m').fill('0.133');
-  await page.getByLabel('축척 근거').fill('E2E 합성 근거');
+  await expect(page.getByLabel('축척 근거')).toHaveCount(0);
   await page.getByRole('button', { name: '축척 저장' }).click();
 
   // 지점 3개

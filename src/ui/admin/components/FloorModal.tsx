@@ -10,7 +10,7 @@ import { Input } from './Controls';
 import { Scrim } from './Photo';
 import { FloorCalibration, useLocalBlobUrl } from './FloorCalibration';
 
-/** 층 추가 모달이 넘기는 값 — 기존 addFloorWithMap(층 번호·이름·지도) + setFloorScale(축척·근거) 입력과 같음 */
+/** 층 추가 모달이 넘기는 값 — 기존 addFloorWithMap(층 번호·이름·지도) + setFloorScale(축척) 입력과 같음. 축척 근거 코드는 받지 않습니다. */
 export interface FloorModalSubmit {
   floorNumber: number;
   nameKo: string;
@@ -20,7 +20,7 @@ export interface FloorModalSubmit {
   svgName: string | null;
   source: PrivatePlan | null;
   /** 둘 다 비면 null (축척은 나중에 입력 가능) */
-  scale: { metersPerUnit: number; evidence: string } | null;
+  scale: { metersPerUnit: number } | null;
   measurement: (ScaleMeasurement & { planHash: string | null }) | null;
 }
 
@@ -43,7 +43,7 @@ export interface FloorModalInitial {
   viewBox?: ViewBox;
   mapUrl?: string;
   calibration?: ScaleMeasurement & { planHash: string | null };
-  scale: { metersPerUnit: number; evidence: string } | null;
+  scale: { metersPerUnit: number } | null;
 }
 
 const TITLES: Record<FloorModalMode, { title: string; submit: string }> = {
@@ -81,7 +81,6 @@ export function FloorModal({
   const showScale = showInfo || (workspace && mode === 'replace-svg');
   const initialScale = mode === 'replace-svg' ? undefined : initial?.scale;
   const [mpu, setMpu] = useState(initialScale ? String(initialScale.metersPerUnit) : '');
-  const [evidenceRef, setEvidenceRef] = useState(initialScale?.evidence ?? '');
   const [measurement, setMeasurement] = useState<FloorModalSubmit['measurement']>(null);
   const t = TITLES[mode];
   const [problems, setProblems] = useState<readonly string[]>([]);
@@ -133,7 +132,7 @@ export function FloorModal({
     const request = ++svgRead.current;
     setSvg(null);
     setMeasurement(null);
-    if (mode === 'replace-svg') { setMpu(''); setEvidenceRef(''); }
+    if (mode === 'replace-svg') setMpu('');
     setProblems([]);
     if (!/\.svg$/i.test(file.name)) {
       setReading(false);
@@ -171,11 +170,10 @@ export function FloorModal({
           const ko = showInfo ? String(fd.get('nameKo') ?? '').trim() : (initial?.nameKo ?? '');
           const en = showInfo ? String(fd.get('nameEn') ?? '').trim() : (initial?.nameEn ?? '');
           const mpuText = showScale ? mpu.trim() : '';
-          const evidence = showScale ? evidenceRef.trim() : '';
           const errs: string[] = [];
           if ((mode === 'add' || mode === 'replace-svg') && !svg) errs.push('지도 SVG 파일을 고르세요.');
           if (mode === 'replace-plan' && !source) errs.push('평면도 파일을 고르세요.');
-          if ((mpuText || evidence) && !(Number.isFinite(Number(mpuText)) && Number(mpuText) > 0 && evidence)) errs.push('축척은 0보다 큰 수와 축척 근거를 함께 넣어 주세요.');
+          if (mpuText && !(Number.isFinite(Number(mpuText)) && Number(mpuText) > 0)) errs.push('축척은 0보다 큰 수로 넣어 주세요. 축척이 없으면 비워 두어도 됩니다.');
           if (errs.length) return setProblems(errs);
           const err = onSubmit({
             floorNumber: n,
@@ -184,7 +182,7 @@ export function FloorModal({
             map: svg?.map ?? null,
             svgName: svg?.name ?? null,
             source,
-            scale: mpuText ? { metersPerUnit: Number(mpuText), evidence } : null,
+            scale: mpuText ? { metersPerUnit: Number(mpuText) } : null,
             measurement,
           });
           if (err) setProblems([err]);
@@ -271,15 +269,10 @@ export function FloorModal({
                   <Input name="mpu" type="number" min={0} step="any" placeholder="0.133" aria-label="지도 1단위 = ? m" value={mpu}
                     onChange={e => { setMpu(e.target.value); setMeasurement(null); }} />
                 </Field>
-                <Field label="축척 근거">
-                  <Input name="evidence" placeholder="예: SCALE-F003-01" aria-label="축척 근거" value={evidenceRef}
-                    onChange={e => { setEvidenceRef(e.target.value); setMeasurement(null); }} />
-                </Field>
               </div>
               {workspace && viewBox && <FloorCalibration key={svg?.map.contentHash ?? initial?.svgName} viewBox={viewBox}
                 mapUrl={mapUrl ?? initial?.mapUrl} onCalculate={(value, proof) => {
                   setMpu(String(value));
-                  setEvidenceRef(proof.reference);
                   setMeasurement({ ...proof, planHash: (source ?? initial?.source)?.contentHash ?? null });
                 }} />}
               {mode === 'edit' && initial?.calibration && !measurement && <p className="modal__note">

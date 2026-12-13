@@ -69,7 +69,7 @@ test('서버 revision ZIP 복원 준비·비교·충돌 보호 및 인증 실패
   await updatedDownload;
   await compare.check();
   await save.click();
-  await expect(cloud.getByRole('status')).toContainText('클라우드에 저장했습니다. 운영 게시 미승인입니다.');
+  await expect(cloud.getByRole('status')).toContainText('클라우드에 저장했습니다. 아직 공개되지 않았습니다.');
   await cloud.getByRole('button', { name: '게시 검토 요청' }).click();
   await expect(cloud.getByRole('status')).toContainText('게시 필수 조건을 충족하지 못했습니다.');
   expect(put).toBe(2);

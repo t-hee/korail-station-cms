@@ -14,7 +14,8 @@ describe('브라우저 전용 평면도와 축척 근거', () => {
     expect(measureFloorScale(box, { ...measured, second: measured.first })).toBeNull();
     expect(measureFloorScale(box, { ...measured, second: { x: -10.1, y: 20 } })).toBeNull();
     expect(measureFloorScale(box, { ...measured, meters: Infinity })).toBeNull();
-    expect(measureFloorScale(box, { ...measured, reference: '' })).toBeNull();
+    // 4단계: reference는 계산 입력이 아니라 축척 설정 기록 참조라 비어 있어도 계산합니다.
+    expect(measureFloorScale(box, { ...measured, reference: '' })).toBe(.8);
   });
   it('기존 IndexedDB 레코드에서 로컬 바이트를 저장하며 공개 ZIP은 바이트까지 그대로입니다', async () => {
     const created = createStation('LAB', { ko: '합성 역사', en: 'Synthetic station' });

@@ -2,7 +2,7 @@
 
 ## 기준과 변경 내용
 
-기존 등록판은 `eb24633285d8e855047987a50055c39e28640074`입니다. 새 레이아웃은 `feat/cms-desktop-figma`의 별도 worktree `/private/tmp/korail-cms-desktop-figma`에서 구현했습니다. Figma MCP로 관리자 페이지 `557:2475`, 화면 프레임 10개, 공통·화면 명세 카드 10개의 실제 내용과 렌더링을 확인했습니다. 화면 안에 그려진 예시 값은 구현 데이터로 사용하지 않았습니다.
+기존 등록판은 `eb24633285d8e855047987a50055c39e28640074`입니다. 새 레이아웃은 `feat/cms-desktop-figma`의 별도 worktree `<임시 경로>/korail-cms-desktop-figma`에서 구현했습니다. Figma MCP로 관리자 페이지 `557:2475`, 화면 프레임 10개, 공통·화면 명세 카드 10개의 실제 내용과 렌더링을 확인했습니다. 화면 안에 그려진 예시 값은 구현 데이터로 사용하지 않았습니다.
 
 | 화면 | Figma 기준 | 적용 결과와 남은 차이 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 
 높이를 넘는 기록 및 안내 항목에는 패널 내부 스크롤이 남습니다. 헤더 저장, 지도 도구와 인스펙터 하단 작업, 층 정보 모달의 Esc 및 초점 복귀를 확인했습니다. 고정 헤더 76px와 사이드바 222px는 세 해상도 모두에서 확인했습니다.
 
-`/Users/taehee/korail-station-cms-backups/cms-desktop-figma-20261209/`에 Figma 10장, 기존판 27장, 수정판 42장과 해상도별 `layout.json` 6개를 보관했습니다. 사진과 단색 SVG는 합성 워크스페이스에 등록한 테스트 자료입니다.
+`<로컬 백업 폴더>/cms-desktop-figma-20261209/`에 Figma 10장, 기존판 27장, 수정판 42장과 해상도별 `layout.json` 6개를 보관했습니다. 사진과 단색 SVG는 합성 워크스페이스에 등록한 테스트 자료입니다.
 
 실행한 검사는 `npm run typecheck`, `npm run lint`, `npm run test`(Vitest 133개), `npm run verify:contract`, `npm run build`, `npm run build:preview`, `npm run test:e2e`(18개), `npm run test:e2e:release`(1개), `npm run test:exporter:mobile`(8개 경로와 누락 검출)입니다. CMS 계약 v1.1과 모바일 고정 사본 바이트가 일치합니다. 두 빌드에 기존 Vite 번들 크기 경고가 남습니다. 실제 관리자 프로필, Safari, Cloudflare 원격 환경과 실제 자료는 이번 검증 범위 밖입니다.
 
@@ -36,11 +36,11 @@
 검토용 주소는 `http://127.0.0.1:49198/`입니다. 다음 명령으로 빌드 결과를 실행합니다.
 
 ```bash
-cd /private/tmp/korail-cms-desktop-figma
+cd <임시 경로>/korail-cms-desktop-figma
 npm run build
 npm run preview -- --host 127.0.0.1 --port 49198 --strictPort
 ```
 
 검토 주소는 등록용 `http://127.0.0.1:49181/`과 다른 브라우저 저장 origin입니다. 합성 예시로 보려면 기존 로컬 보관소의 `synthetic-exporter-check/LABX-complete.zip`을 검토 주소에서만 가져옵니다. 등록 서버와 관리자 브라우저에는 접근하지 않았습니다.
 
-실제 적용은 관리자 승인 후 진행합니다. 먼저 기존 브라우저에서 저장 완료를 확인하고 역사별 ZIP을 백업합니다. `unzip -t`와 `shasum -a 256`로 ZIP을 확인합니다. 편집을 멈추고 기존 49181 서버만 종료한 뒤 검증한 커밋의 별도 worktree에서 `npm run dev -- --host 127.0.0.1 --port 49181 --strictPort`를 실행합니다. 기존 주소와 같은 브라우저 프로필에서 역사 ID, 지도·사진과 QR·목적지를 확인합니다. 문제가 있으면 후보 서버를 종료하고 `/Users/taehee/korail-station-cms-release`의 `eb24633` 판을 같은 포트로 다시 실행합니다. 저장소는 초기화하지 않습니다.
+실제 적용은 관리자 승인 후 진행합니다. 먼저 기존 브라우저에서 저장 완료를 확인하고 역사별 ZIP을 백업합니다. `unzip -t`와 `shasum -a 256`로 ZIP을 확인합니다. 편집을 멈추고 기존 49181 서버만 종료한 뒤 검증한 커밋의 별도 worktree에서 `npm run dev -- --host 127.0.0.1 --port 49181 --strictPort`를 실행합니다. 기존 주소와 같은 브라우저 프로필에서 역사 ID, 지도·사진과 QR·목적지를 확인합니다. 문제가 있으면 후보 서버를 종료하고 `<로컬 경로>/korail-station-cms-release`의 `eb24633` 판을 같은 포트로 다시 실행합니다. 저장소는 초기화하지 않습니다.

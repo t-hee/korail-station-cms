@@ -22,7 +22,6 @@ export function FloorCalibration({ viewBox, mapUrl, onCalculate }: {
   const [coords, setCoords] = useState(['', '', '', '']);
   const [next, setNext] = useState(0);
   const [meters, setMeters] = useState('');
-  const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const [scale, setScale] = useState<number | null>(null);
   const { minX, minY, width, height } = viewBox;
@@ -30,11 +29,12 @@ export function FloorCalibration({ viewBox, mapUrl, onCalculate }: {
     ? { x: Number(coords[i]), y: Number(coords[i + 1]) } : null;
   const first = point(0), second = point(2);
   function calculate() {
-    if (!first || !second || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(reference.trim())) {
-      setError('두 좌표와 공개 가능 근거 코드(영문·숫자로 시작, 최대 96자)를 입력하세요.');
+    if (!first || !second) {
+      setError('두 기준점의 좌표를 입력하세요.');
       return;
     }
-    const measurement = { first, second, meters: Number(meters), reference: reference.trim() };
+    // 근거 코드는 받지 않습니다. 층을 저장하면 축척 설정 행위의 내부 기록 참조가 자동으로 붙습니다(setFloorScale).
+    const measurement = { first, second, meters: Number(meters), reference: '' };
     const value = measureFloorScale(viewBox, measurement);
     if (value === null) {
       setError('지도 범위 안의 서로 다른 두 점과 양의 실제 거리를 확인하세요.');
@@ -68,7 +68,6 @@ export function FloorCalibration({ viewBox, mapUrl, onCalculate }: {
           setScale(null);
         }} /></label>)}
       <label>두 점의 실제 거리 (m)<input type="number" step="any" value={meters} onChange={event => { setMeters(event.target.value); setScale(null); }} /></label>
-      <label>공개 가능 근거 코드<input value={reference} maxLength={96} onChange={event => { setReference(event.target.value); setScale(null); }} /></label>
     </div>
     <Button size="s" variant="secondary" onClick={calculate}>계산 결과 적용</Button>
     {scale !== null && <p role="status">1단위 = {scale.toPrecision(8)} m · 층 저장을 누르면 반영됩니다.</p>}

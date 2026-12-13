@@ -4,13 +4,13 @@
 
 ## 등록 환경과 변경 범위
 
-- 등록용 worktree `/Users/taehee/korail-station-cms-registration`, 브랜치 `feat/cms-integration`, HEAD `96ea9667e9529c6037e961343d16a2b299cf8b96`입니다. 기존 브라우저 프로필로 `http://127.0.0.1:49181/`을 계속 사용합니다.
-- 2차 구현은 `/private/tmp/korail-cms-release-ready-20261209`의 `feat/cms-release-ready`에 있습니다. 1차 등록용 주소의 IndexedDB는 열거나 변경하지 않았습니다. 테스트 서버는 49182·49183, Pages 로컬 smoke는 49184·49185를 사용했습니다.
+- 등록용 worktree `<로컬 경로>/korail-station-cms-registration`, 브랜치 `feat/cms-integration`, HEAD `96ea9667e9529c6037e961343d16a2b299cf8b96`입니다. 기존 브라우저 프로필로 `http://127.0.0.1:49181/`을 계속 사용합니다.
+- 2차 구현은 `<임시 경로>/korail-cms-release-ready-20261209`의 `feat/cms-release-ready`에 있습니다. 1차 등록용 주소의 IndexedDB는 열거나 변경하지 않았습니다. 테스트 서버는 49182·49183, Pages 로컬 smoke는 49184·49185를 사용했습니다.
 - Fork `t-hee/korail-station-cms`의 동일 이름 브랜치는 조회 시 없었습니다. 자동 Branch Preview 설정을 원격 관리 화면에서 확인하지 못했으므로 푸시는 보류했습니다.
 - 모바일 고정 커밋 `90037faf52fdde040bd9272bf0323431c85400d0`의 기존 validator, ZIP·미디어 검사, Access JWT, revision·R2 공용 코드를 `vendor/mobile-station/`에 바이트 단위로 고정했습니다. `source.json`과 `scripts/verify-mobile-vendor.mjs`가 파일 목록과 해시를 대조합니다. 원본 `contract/v1.1/`과 모바일 저장소 파일은 변경하지 않았습니다.
 
 ```sh
-cd /Users/taehee/korail-station-cms-registration
+cd <로컬 경로>/korail-station-cms-registration
 npm run dev -- --host 127.0.0.1 --port 49181 --strictPort
 ```
 

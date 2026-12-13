@@ -57,7 +57,8 @@ for (const [width, height] of [[1440, 900], [1280, 800], [1100, 768]] as const) 
     const edit = floor.getByRole('button', { name: '층 정보 수정' });
     await edit.click();
     const dialog = page.getByRole('dialog', { name: '층 정보 수정' });
-    await expect(dialog.getByLabel('축척 근거')).toBeVisible();
+    await expect(dialog.getByLabel('지도 1단위 = ? m')).toBeVisible();
+    await expect(dialog.getByLabel('축척 근거')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
     await expect(manage).toBeFocused();

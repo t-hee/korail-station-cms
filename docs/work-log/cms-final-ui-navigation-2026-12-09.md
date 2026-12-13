@@ -20,14 +20,14 @@
 - `npm run typecheck`, `npm run lint`, `npm run test` 133개, `npm run verify:contract`, 일반 빌드와 Preview 빌드 통과. 기존 번들 크기 경고가 있습니다.
 - 전체 Playwright 19개와 릴리스 콘솔 1개 통과. 목적지·메뉴 CRUD, 편의시설의 식당 1건과 보관소 3건, 동일 노드 QR, 중복·잘못된 노드 거부, 필수 문구 경고, 좌표·랜드마크, 새로고침, ZIP 복원, 로컬 클라우드 충돌 및 모의 게시를 확인했습니다.
 - 실제 Exporter가 만든 합성 ZIP으로 모바일 경로 8개와 설명·사진·방향성 구간 누락 검출을 재확인했습니다. 실제 성심당과 물품보관소 자료는 다루지 않았습니다.
-- Chrome 1440×900, 1280×800, 1100×768에서 각 9개 상태의 문서 가로·세로 초과가 0px였습니다. 캡처 27장과 측정 3개는 `/Users/taehee/korail-station-cms-backups/cms-final-ui-20261209/`에 있습니다.
+- Chrome 1440×900, 1280×800, 1100×768에서 각 9개 상태의 문서 가로·세로 초과가 0px였습니다. 캡처 27장과 측정 3개는 `<로컬 백업 폴더>/cms-final-ui-20261209/`에 있습니다.
 - `contract/v1.1` 바이트와 도메인, 저장소, ZIP 처리, 인증·클라우드·게시 서버 코드가 기존과 일치합니다. 실제 관리자 프로필과 Safari, Cloudflare 원격 환경은 이번 검증 범위 밖입니다.
 
-검토 주소는 `http://127.0.0.1:49198/`입니다. `/private/tmp/korail-cms-desktop-figma`에서 빌드의 출력을 별도 디렉터리에 보존해 기동했습니다.
+검토 주소는 `http://127.0.0.1:49198/`입니다. `<임시 경로>/korail-cms-desktop-figma`에서 빌드의 출력을 별도 디렉터리에 보존해 기동했습니다.
 
 ```bash
-npm run build -- --outDir /private/tmp/cms-final-ui-evidence/review-build
-npm run preview -- --host 127.0.0.1 --port 49198 --strictPort --outDir /private/tmp/cms-final-ui-evidence/review-build
+npm run build -- --outDir <임시 경로>/cms-final-ui-evidence/review-build
+npm run preview -- --host 127.0.0.1 --port 49198 --strictPort --outDir <임시 경로>/cms-final-ui-evidence/review-build
 ```
 
 실제 등록 서버 `127.0.0.1:49181`과 관리자 브라우저에는 접근하거나 변경하지 않았습니다. Git 변경 범위는 앱의 화면 전환, 관리자·호환 UI 부품, 브라우저 회귀 검사 3개 파일과 이 기록입니다.

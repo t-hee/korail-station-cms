@@ -86,9 +86,10 @@ export function floorMapHash(ws: StationWorkspace, floorId: string): string | nu
 }
 
 export function measureFloorScale(viewBox: ViewBox, measurement: ScaleMeasurement): number | null {
-  const { first, second, meters, reference } = measurement;
+  // reference는 축척 설정 행위의 기록 참조로, 계산 입력이 아닙니다(관리자 근거 코드 입력 없음).
+  const { first, second, meters } = measurement;
   if (![first.x, first.y, second.x, second.y, meters].every(Number.isFinite) || meters <= 0 ||
-    !reference.trim() || !isInsideViewBox(first, viewBox) || !isInsideViewBox(second, viewBox)) return null;
+    !isInsideViewBox(first, viewBox) || !isInsideViewBox(second, viewBox)) return null;
   const units = polylineLength([first, second]);
   const scale = meters / units;
   return Number.isFinite(scale) && scale > 0 ? scale : null;

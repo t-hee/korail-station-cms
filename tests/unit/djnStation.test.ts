@@ -2,18 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { buildDjnWorkspace, DJN_3F_METERS_PER_UNIT } from '../../src/data/djnStation';
+import { buildDjnWorkspace } from '../../src/data/djnStation';
 import { addNode, createStation } from '../../src/domain/editor/commands';
 
 describe('대전역 3층 지도 기본 탑재', () => {
-  it('DJN 역사·3층·지도·축척을 만든다', async () => {
+  it('DJN 역사·3층·지도를 만들고 축척·근거는 넣지 않는다', async () => {
     const ws = (await buildDjnWorkspace(null))!;
     const d = ws.draft.data;
     expect(d.station.id).toBe('DJN');
     expect(d.floors).toHaveLength(1);
     const f = d.floors[0]!;
-    expect(f).toMatchObject({ id: 'DJN-F003', order: 3, viewBox: { minX: 0, minY: 0, width: 1400, height: 680 }, metersPerUnit: DJN_3F_METERS_PER_UNIT });
-    expect(f.scaleEvidenceRef).toMatch(/A2103034-007/);
+    expect(f).toMatchObject({ id: 'DJN-F003', order: 3, viewBox: { minX: 0, minY: 0, width: 1400, height: 680 }, metersPerUnit: null, scaleEvidenceRef: null });
     expect(f.verification.status).toBe('unverified');
     const a = d.assets.find((x) => x.id === f.mapAssetId)!;
     const original = readFileSync('src/data/stations/djn-3f.svg');

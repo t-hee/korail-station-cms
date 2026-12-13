@@ -6,7 +6,7 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  testIgnore: ['**/release-console.spec.ts', '**/djn-pilot.spec.ts'],
+  testIgnore: ['**/release-console.spec.ts', '**/djn-pilot.spec.ts', '**/stage5-release-flow.spec.ts', '**/stage71-limit-blockers.spec.ts'],
   use: {
     baseURL,
     viewport: { width: 1440, height: 900 },

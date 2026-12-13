@@ -6,6 +6,8 @@ import { assetRevision, bumpRevision, INITIAL_REVISION } from '../revision';
 import { emptyMeta, fail, ok, type CommandResult, type Data, type StationWorkspace } from './state';
 import { isInsideViewBox, quantizePoint } from '../coords/viewport';
 import { asciiCompare } from '../../lib/ascii';
+import { followText, guideForInstruction } from './guideText';
+import { inputRecordRef } from './inputRecords';
 
 const text = (ko = '', en = ''): LocalizedText => ({ ko, en });
 const unverified = { status: 'unverified', evidence: null } as const;
@@ -98,7 +100,9 @@ export function saveDestination(ws: StationWorkspace, id: string | null, fields:
     return fail('승강장 번호는 양의 정수여야 합니다.');
   }
   if (current) {
-    const destinations = data.destinations.map(d => d === current ? invalidate({ ...d, ...fields }) : d);
+    // 도착 사진 alt는 이름에서 자동으로 채운 값(이전 이름과 같음)이나 빈 언어만 새 이름을 따릅니다(managed-data-contract 4.4).
+    const arrivalPhoto = current.arrivalPhoto && { ...current.arrivalPhoto, alt: followText(current.arrivalPhoto.alt, current.name, fields.name) };
+    const destinations = data.destinations.map(d => d === current ? invalidate({ ...d, ...fields, arrivalPhoto }) : d);
     return ok(commit(ws, { ...data, destinations }));
   }
   const issued = issue(ws, 'D', data.destinations.map(d => d.id));
@@ -256,14 +260,22 @@ export function addFloorWithMap(ws: StationWorkspace, floorNumber: number, name:
 }
 
 /** 축척을 등록하고 그 층의 모든 같은 층 구간 거리를 다시 계산합니다. */
-export function setFloorScale(ws: StationWorkspace, floorId: string, metersPerUnit: number | null, evidenceRef: string | null): CommandResult {
+/**
+ * 층 축척 설정. 관리자는 축척 값만 넣고 근거 코드는 받지 않습니다.
+ * 값이 바뀌면 scaleEvidenceRef에 이 입력 행위의 내부 기록 참조(inputRecordRef 'scale')를 넣고,
+ * 값이 같으면 아무것도 바꾸지 않습니다(손으로 넣었던 예전 근거와 근거 없는 예전 축척 포함). null이면 축척과 참조를 함께 비웁니다.
+ * evidenceRef를 명시하면(합성 fixture·시범 사본 정리) 그 값을 씁니다.
+ */
+export function setFloorScale(ws: StationWorkspace, floorId: string, metersPerUnit: number | null, evidenceRef?: string | null, now: Date = new Date()): CommandResult {
   const data = ws.draft.data;
   const floor = data.floors.find((f) => f.id === floorId);
   if (!floor) return fail('층을 찾을 수 없습니다.');
   if (metersPerUnit !== null && !(Number.isFinite(metersPerUnit) && metersPerUnit > 0)) return fail('축척은 0보다 큰 수여야 합니다.');
-  if (metersPerUnit !== null && (evidenceRef === null || evidenceRef.trim() === '')) return fail('축척 근거를 함께 입력해야 합니다.');
-  const ref = metersPerUnit === null ? null : evidenceRef;
-  if (floor.metersPerUnit === metersPerUnit && floor.scaleEvidenceRef === ref) return ok(ws);
+  const explicit = evidenceRef?.trim() ? evidenceRef : null;
+  // 같은 축척 값을 다시 저장(층 이름만 고친 경우 등)하면 참조를 새로 만들지 않습니다. 기존 근거가 없던 축척도 그대로 둡니다.
+  if (floor.metersPerUnit === metersPerUnit && (explicit === null || floor.scaleEvidenceRef === explicit)) return ok(ws);
+  const revision = bumpRevision(floor.revision);
+  const ref = metersPerUnit === null ? null : explicit ?? inputRecordRef('scale', floor.id, revision, now);
   const nextFloor = invalidate({ ...floor, metersPerUnit, scaleEvidenceRef: ref });
   const floorNodeIds = new Set(data.nodes.filter((n) => n.floorId === floorId).map((n) => n.id));
   const edges = data.edges.map((e) =>
@@ -452,26 +464,40 @@ export function updateEdge(ws: StationWorkspace, edgeId: string, patch: EdgePatc
   return ok(commit(ws, { ...data, edges: data.edges.map((e) => (e.id === edgeId ? next : e)) }));
 }
 
-export function setSurveyDistance(ws: StationWorkspace, edgeId: string, meters: number | null, evidenceRef: string): CommandResult {
+/**
+ * 구간 실측 거리(선택). 관리자는 m 값만 넣고 근거 코드는 받지 않습니다.
+ * 값이 바뀌면 evidenceRef에 이 입력 행위의 내부 기록 참조(inputRecordRef 'distance')를 넣고,
+ * 같은 실측값을 다시 넣으면 기존 참조를 그대로 둡니다. null이면 실측값을 지우고 축척 기반 값(근거 있는 축척이 있을 때만) 또는 null로 둡니다.
+ * 측정하지 않은 거리를 만들지 않습니다. evidenceRef를 명시하면(합성 fixture) 그 값을 씁니다.
+ */
+export function setSurveyDistance(ws: StationWorkspace, edgeId: string, meters: number | null, evidenceRef?: string, now: Date = new Date()): CommandResult {
   const data = ws.draft.data;
   const edge = data.edges.find(e => e.id === edgeId);
   if (!edge) return fail('구간을 찾을 수 없습니다.');
-  const evidence = evidenceRef.trim();
+  const explicit = evidenceRef?.trim() || null;
   const [whole = '', fractional = ''] = String(meters).split('.');
   const millimeters = whole + fractional.padEnd(3, '0');
   if (meters !== null && (meters <= 0 || fractional.length > 3 || !/^\d+$/.test(millimeters) ||
-    BigInt(millimeters) > BigInt(Number.MAX_SAFE_INTEGER) || !evidence)) {
-    return fail('실측 거리는 양수이며 소수 셋째 자리까지 입력하고 근거를 함께 기록하세요.');
+    BigInt(millimeters) > BigInt(Number.MAX_SAFE_INTEGER))) {
+    return fail('실측 거리는 0보다 큰 m 값으로 소수 셋째 자리까지 입력하세요.');
   }
+  const current = edge.distanceMeters;
+  if (meters !== null && current?.source === 'survey' && current.value === meters && (explicit === null || current.evidenceRef === explicit)) return ok(ws);
   const floorId = data.nodes.find(n => n.id === edge.fromNodeId)?.floorId;
   const floor = data.floors.find(f => f.id === floorId);
+  const revision = bumpRevision(edge.revision);
   const distanceMeters = meters === null ? (floor && edge.geometry.length > 1 ? scaledDistance(edge.geometry, floor) : null)
-    : { value: meters, source: 'survey' as const, evidenceRef: evidence };
+    : { value: meters, source: 'survey' as const, evidenceRef: explicit ?? inputRecordRef('distance', edge.id, revision, now) };
   const next = invalidate({ ...edge, distanceMeters });
   return ok(commit(ws, { ...data, edges: data.edges.map(e => e.id === edgeId ? next : e) }));
 }
 
-/** 구간 안내 문구 편집. 문구 변경은 안내(guide) 검증을 무효화합니다. */
+/**
+ * 구간 안내 문구 편집. 관리자 화면은 instruction(과 기존 landmark)만 보냅니다. 문구 변경은 안내(guide) 검증을 무효화합니다.
+ * instruction이 바뀌면 guideForInstruction 규칙으로 title·requiredPhoto·alt를 함께 맞춥니다.
+ * title·requiredPhoto를 명시해 보내면(합성 fixture 등) 그 값을 우선합니다.
+ * 바뀐 값이 없으면 아무것도 바꾸지 않습니다(구간을 열거나 다른 필드를 고쳐도 안내는 그대로).
+ */
 export function updateEdgeGuideText(
   ws: StationWorkspace,
   edgeId: string,
@@ -481,9 +507,17 @@ export function updateEdgeGuideText(
   const edge = data.edges.find((e) => e.id === edgeId);
   if (!edge) return fail('구간을 찾을 수 없습니다.');
   const g = edge.guide;
-  const next = { ...g, ...patch };
+  const derived = guideForInstruction(g, patch.instruction ?? g.instruction);
+  const next = {
+    ...g,
+    ...derived,
+    title: patch.title ?? derived.title,
+    requiredPhoto: patch.requiredPhoto ?? derived.requiredPhoto,
+    landmark: patch.landmark !== undefined ? patch.landmark : g.landmark,
+  };
   const eq = (a: LocalizedText | null, b: LocalizedText | null) => (a === null || b === null ? a === b : a.ko === b.ko && a.en === b.en);
-  if (eq(next.title, g.title) && eq(next.instruction, g.instruction) && eq(next.landmark, g.landmark) && next.requiredPhoto === g.requiredPhoto) return ok(ws);
+  if (eq(next.title, g.title) && eq(next.instruction, g.instruction) && eq(next.landmark, g.landmark) && next.requiredPhoto === g.requiredPhoto &&
+    next.photo === g.photo && next.stepMap === g.stepMap) return ok(ws);
   const nextEdge = { ...edge, guide: invalidate(next) };
   return ok(commit(ws, { ...data, edges: data.edges.map((e) => (e.id === edgeId ? nextEdge : e)) }));
 }

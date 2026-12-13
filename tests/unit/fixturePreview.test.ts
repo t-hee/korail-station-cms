@@ -66,11 +66,23 @@ describe('E단계 합성 fixture 미리보기 (경로 탐색 아님)', () => {
     expect(previewFixtureCase(d, kase('shortest')).kind).toBe('mismatch');
   });
 
-  it('사진이 빠진 단계는 미완성으로 표시한다(성공 단계로 보지 않음)', () => {
+  it('사진이 빠진 단계는 글 안내 단계로 표시하고 미완성으로 보지 않는다(managed 선택 항목)', () => {
     const d = data();
     d.edges.find((e) => e.id === 'TEST-E002')!.guide.photo = null;
     const r = previewFixtureCase(d, kase('shortest'));
     if (r.kind !== 'route') throw new Error();
-    expect(r.steps[1]!.incomplete).toContain('사진');
+    expect(r.steps[1]!.incomplete).toEqual([]);
+    expect(r.steps[1]!.textOnly).toBe(true);
+    expect(r.steps[0]!.textOnly).toBe(false);
+  });
+
+  it('안내 문구 한·영이 비면 사진과 상관없이 미완성이다', () => {
+    const d = data();
+    const edge = d.edges.find((e) => e.id === 'TEST-E002')!;
+    edge.guide.photo = null;
+    edge.guide.instruction = { ko: '', en: 'Go' };
+    const r = previewFixtureCase(d, kase('shortest'));
+    if (r.kind !== 'route') throw new Error();
+    expect(r.steps[1]!.incomplete).toContain('안내 문구');
   });
 });

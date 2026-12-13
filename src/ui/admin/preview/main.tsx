@@ -51,7 +51,7 @@ interface PreviewFloor {
   nameEn: string;
   svgName: string;
   sourceName: string;
-  scale: { metersPerUnit: number; evidence: string } | null;
+  scale: { metersPerUnit: number } | null;
   svgText: string;
 }
 const scaleText = (f: PreviewFloor) => (f.scale ? `1단위 = ${f.scale.metersPerUnit}m` : '');
@@ -64,8 +64,8 @@ const INITIAL_FLOORS: PreviewFloor[] = [
     name: '3층',
     nameEn: '3F',
     svgName: 'djn-3f.svg',
-    sourceName: 'A-301_3층평면도.pdf',
-    scale: { metersPerUnit: 0.133, evidence: '저장소 djnStation.ts의 축척 값' },
+    sourceName: 'sample-3f-plan.pdf',
+    scale: { metersPerUnit: 0.133 },
     svgText: djn3f,
   },
   {
@@ -108,7 +108,7 @@ const fac = (id: string, name: string, node: string, hours: string, photo: strin
   );
 
 const TOILETS: ItemRow[] = [
-  fac('T-01', '여객화장실(남)', 'EX-N006', '05:00 ~ 24:00', 'A-101_1층평면도.jpg'),
+  fac('T-01', '여객화장실(남)', 'EX-N006', '05:00 ~ 24:00', 'sample-1f-plan.jpg'),
   fac('T-02', '여객화장실(여)', 'EX-N006', '05:00 ~ 24:00', 'toilet_2F_east_female.jpg'),
   fac('T-03', '장애인화장실', 'EX-N011', '05:00 ~ 24:00', null),
   fac('T-04', '여객화장실(남)', 'EX-N011', '07:00 ~ 22:00', null, { status: 'maintenance', closedDays: ['월'] }, false),
@@ -321,7 +321,7 @@ function Preview() {
         nameEn: f.name.en,
         svgName: a?.path.split('/').pop() ?? '',
         sourceName: '',
-        scale: f.metersPerUnit !== null ? { metersPerUnit: f.metersPerUnit, evidence: f.scaleEvidenceRef ?? '' } : null,
+        scale: f.metersPerUnit !== null ? { metersPerUnit: f.metersPerUnit } : null,
       };
     }
     const f = floors.find((x) => x.id === floorId);
@@ -630,7 +630,7 @@ function Preview() {
                 let next = r.value;
                 const added = next.draft.data.floors.find((f) => f.order === v.floorNumber);
                 if (v.scale && added) {
-                  const sc = setFloorScale(next, added.id, v.scale.metersPerUnit, v.scale.evidence || null);
+                  const sc = setFloorScale(next, added.id, v.scale.metersPerUnit);
                   if (!sc.ok) return sc.message;
                   next = sc.value;
                 }
@@ -655,7 +655,7 @@ function Preview() {
                   if (!r.ok) return r.message;
                   next = r.value;
                 }
-                const r = setFloorScale(next, floorId!, v.scale?.metersPerUnit ?? null, v.scale?.evidence || null);
+                const r = setFloorScale(next, floorId!, v.scale?.metersPerUnit ?? null);
                 if (!r.ok) return r.message;
                 next = r.value;
               }

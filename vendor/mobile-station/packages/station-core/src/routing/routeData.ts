@@ -1,4 +1,4 @@
-import { DJN_PILOT_ENGINE, type StationRoutePath } from '../pilot.ts'
+import { CMS_MANAGED_ENGINE, isPilotEngine, unitlessPublication, type StationRoutePath } from '../pilot.ts'
 import type { RoutePath, Validated } from '../../contract/v1.1/routing.types.ts'
 import type { RouteProfile } from '../../contract/v1.1/types.ts'
 import { readFields } from '../fields.ts'
@@ -13,8 +13,9 @@ function readRoute(input: unknown): StationRoutePath | null {
   const row = readFields(input, ['stationId', 'engineVersion', 'publicationVersion', 'draftRevision', 'originQrId', 'originNodeId', 'destinationId', 'profile', 'nodeIds', 'edgeIds', 'cost'])
   if (!row) return null
   const cost = readFields(row.cost, ['value', 'unit']), nodes = arrayValues(row.nodeIds), edges = arrayValues(row.edgeIds)
-  const pilot = row.cost === null && row.engineVersion === DJN_PILOT_ENGINE
-  if ((!pilot && (!cost || cost.unit !== 'm' || typeof cost.value !== 'number' || toDistanceUnits(cost.value) === null))
+  // 무단위 경로(cost: null)는 시범 엔진과 cms-managed-1에서만 읽습니다. 문서와의 일치는 checkRouteData가 다시 확인합니다.
+  const unitless = row.cost === null && typeof row.engineVersion === 'string' && (isPilotEngine(row.engineVersion) || row.engineVersion === CMS_MANAGED_ENGINE)
+  if ((!unitless && (!cost || cost.unit !== 'm' || typeof cost.value !== 'number' || toDistanceUnits(cost.value) === null))
     || !nodes || !edges || edges.length === 0 || nodes.length !== edges.length + 1
     || !nodes.every((id): id is string => typeof id === 'string') || !edges.every((id): id is string => typeof id === 'string')
     || typeof row.stationId !== 'string' || typeof row.engineVersion !== 'string' || !row.engineVersion.trim()
@@ -24,7 +25,7 @@ function readRoute(input: unknown): StationRoutePath | null {
   const common: Omit<RoutePath, 'publicationVersion' | 'draftRevision' | 'cost'> = { stationId: row.stationId, engineVersion: row.engineVersion, originQrId: row.originQrId,
     originNodeId: row.originNodeId, destinationId: row.destinationId, profile: row.profile,
     nodeIds: nodes, edgeIds: edges }
-  if (pilot) return row.draftRevision === null && typeof row.publicationVersion === 'string' && row.publicationVersion.trim()
+  if (unitless) return row.draftRevision === null && typeof row.publicationVersion === 'string' && row.publicationVersion.trim()
     ? { ...common, publicationVersion: row.publicationVersion, draftRevision: null, cost: null } : null
   if (!cost || typeof cost.value !== 'number') return null
   const measured = { ...common, cost: { value: cost.value, unit: 'm' as const } }
@@ -71,8 +72,8 @@ export function checkRouteData(dataset: Validated, graph: Graph, route: StationR
   for (const [i, id] of route.nodeIds.entries()) if (!graph.nodes.has(id)) problems.push(issue('query.invalid', `/nodeIds/${i}`))
   if (problems.length) return fail('invalid-query', problems)
   // 비용 합은 십진 0.001m 정수로 비교합니다. 반올림·부동소수 합을 쓰지 않습니다.
-  const pilot = dataset.kind === 'published' && dataset.engineVersion === DJN_PILOT_ENGINE
-  if (pilot !== (route.cost === null)) return fail('invalid-query', [issue('query.invalid', '/cost')])
+  // 무단위 여부는 게시 문서 단위 판정(시범 엔진·신뢰 거리가 모자란 cms-managed-1)과 같아야 합니다.
+  if (unitlessPublication(dataset) !== (route.cost === null)) return fail('invalid-query', [issue('query.invalid', '/cost')])
   if (route.cost === null) return { ok: true as const, value: { dataset, graph, route, edges, missing: [] } }
   const missing = edges.filter(row => row.edge.distanceMeters === null)
   if (!missing.length) {

@@ -59,10 +59,11 @@ export function PhotoPanel(props: {
               <input type="range" min={0} max={359} step={1} defaultValue={arrow.rotation} key={arrow.rotation} onMouseUp={(e) => onArrow({ ...arrow, rotation: Number(e.currentTarget.value) })} onKeyUp={(e) => onArrow({ ...arrow, rotation: Number(e.currentTarget.value) })} />
             </label>
           )}
-          <LocalizedInput key={`alt-${photo.assetId}`} label="사진 설명(대체텍스트)" value={photo.alt} onCommit={onAlt} />
+          {/* alt는 안내 문구를 고치면 자동으로 바뀔 수 있어, 바깥 값이 바뀌면 입력칸을 다시 그려 오래된 값을 저장하지 않게 합니다. */}
+          <LocalizedInput key={`alt-${photo.assetId}-${photo.alt.ko}-${photo.alt.en}`} label="사진 설명(대체텍스트)" value={photo.alt} onCommit={onAlt} />
         </>
       ) : (
-        <p className="badge badge-warn">사진 없음 · 미완성 시안</p>
+        <p className="badge">사진 없음 · 선택 항목</p>
       )}
       <div className="row">
         {props.picker ?? <label className="file-btn">
@@ -83,7 +84,7 @@ export function PhotoPanel(props: {
           </button>
         )}
       </div>
-      <p className="muted small">임시 사진도 넣을 수 있습니다. 사진을 바꾸면 이 구간 안내는 다시 확인 필요 상태가 되고 화살표는 지워집니다. 사람 얼굴이 나온 사진은 피해 주세요.</p>
+      <p className="muted small">임시 사진도 넣을 수 있습니다. 사진을 바꾸면 이 구간 안내는 다시 확인 필요 상태가 되고, 같은 구도라고 확인하지 않으면 화살표는 지워집니다. 사람 얼굴이 나온 사진은 피해 주세요.</p>
     </section>
   );
 }

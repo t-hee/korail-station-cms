@@ -49,7 +49,7 @@ export function AdminShell(p: AdminShellProps) {
   const groups = [
     { id: 'exits', label: '출입구', icon: <IconFlag />, items: p.exits, create: p.onCreateExit },
     { id: 'transport', label: '교통수단', icon: <IconRoute />, items: p.transportCategories,
-      create: (name: string, type?: TransportType) => { if (type) p.onCreateTransportCategory(type, name); } },
+      create: (name: string, type?: string) => { if (type) p.onCreateTransportCategory(type as TransportType, name); } },
     { id: 'facilities', label: '편의시설 분류', icon: <IconStar />, items: p.facilityCategories, create: p.onCreateFacilityCategory },
   ] as const;
   return (
